@@ -264,3 +264,64 @@ footer { color: var(--muted); font-size: 0.8rem; padding-block: 0 32px; }
 }
 @media (max-height:540px) { .bar, .date { position:static; } }
 @media (min-width:661px) { main :focus-visible { scroll-margin-block-start:210px; } }
+
+header.top details.sub {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--fg);
+}
+header.top details.sub > summary {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-width: 0;
+  color: var(--accent);
+  cursor: pointer;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+header.top details.sub > summary::-webkit-details-marker {
+  display: none;
+}
+header.top details.sub > summary::marker {
+  content: '';
+}
+header.top details.sub > summary::before {
+  content: '▶';
+  display: inline-block;
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-size: .8em;
+  transition: transform .15s ease;
+}
+header.top details.sub[open] > summary::before {
+  transform: rotate(90deg);
+}
+header.top details.sub > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+header.top details.sub > ol {
+  margin: .5rem 0;
+  padding-inline-start: 1.5rem;
+  color: var(--fg);
+}
+header.top details.sub > ol > li {
+  margin-block: .35rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+header.top details.sub > ol > li::marker {
+  color: var(--accent);
+}
+@media (max-width: 600px) {
+  header.top details.sub,
+  header.top details.sub > summary,
+  header.top details.sub > ol > li {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+}
