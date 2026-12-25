@@ -47,7 +47,7 @@ DATA.forEach(r => {
     (flags.undated ? "행사일 미확인" : flags.conflict ? "일시 대조 필요" : "");
   r._day = r["일시"].slice(0, 10);
   r._time = r["일시"].slice(11).trim();
-  r._hay = [r["세미나 제목"], r["주제"], r.AI ? "AI 인공지능" : "", r["연사"], r["장소"], r["주관기관"], r["건물"], r["호실"], r["캠퍼스"], r["진행 언어"], r["소개"], r["주관 학과"], r["주관 단과대학"], r["게시된 게시판"]].join(" ").normalize("NFC").toLowerCase();
+  r._hay = [r["세미나 제목"], r["주제"], r["주제"] === "HCI" ? "인간컴퓨터상호작용 인간컴퓨터 상호작용 인간 컴퓨터상호작용 인간 컴퓨터 상호작용 인간-컴퓨터 상호작용 인간-컴퓨터상호작용 인간-컴퓨터-상호작용 human computer interaction human-computer interaction human-computer-interaction humancomputerinteraction" : "", r.AI ? "AI 인공지능" : "", r["연사"], r["장소"], r["주관기관"], r["건물"], r["호실"], r["캠퍼스"], r["진행 언어"], r["소개"], r["주관 학과"], r["주관 단과대학"], r["게시된 게시판"]].join(" ").normalize("NFC").toLowerCase();
 });
 const extraFields = {format:"_format",campus:"_campus",language:"_language",organizer:"_host"};
 for (const [id,key] of Object.entries(extraFields)) fill($(id),key);
