@@ -296,12 +296,51 @@ function extraHTML(r){
   return saveButton+'<div class="related"><h3>같은 주제의 다음 행사</h3><p>'+esc(r["주제"])+' 분야에서 더 늦게 시작하는 일정입니다. 현재 검색 조건과 다를 수 있습니다.</p>'+
     related.map(x=>'<button type="button" data-i="'+x._i+'"><time>'+esc(x["일시"])+'</time><span>'+esc(x["세미나 제목"])+'</span></button>').join("")+'</div>';
 }
+function resourceLinks(r,m) {
+  const links = [];
+  function add(url, label) {
+    if (!url) return;
+    links.push(`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`);
+  }
+
+  const workshop = r['세미나 제목'] === '연구데이터 워크숍' &&
+    m.posterPage === 'https://eng.snu.ac.kr/communication/notice/notice?bbsidx=8641&md=v' &&
+    m.registrationPage === 'https://gses.snu.ac.kr/news/notice/notice?bbsidx=6359&md=v';
+
+  add(m.source, m.posterPage ? '원문 열기' : '원문 열기 (포스터 첨부 미확인)');
+
+  if (workshop) {
+    add(m.posterPage, '공식 포스터 첨부 공지 열기');
+
+    const now = Attendance.clock();
+    const f = Object.fromEntries(Object.entries(r).map(([key, value]) => [key.replace(/\s+/g, ''), value]));
+    const day = String(f.개최일 || f.행사일 || f.날짜 || f.일자 || f.시작일시 || f.일시 || '').slice(0, 10);
+    const end = f.종료일시 || f.종료시각 || f.종료시간 || f.종료 || m.end;
+    const deadline = f.신청마감일시 || f.신청마감시각 || f.신청마감 || f.신청마감일 || f.사전등록마감 || f.접수마감 || m.registrationDeadline;
+
+    function reached(value, date = '') {
+      let at = String(value ?? '').trim().replace('T', ' ');
+      if (/^\d{2}:\d{2}$/.test(at) && date) at = `${date} ${at}`;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(at)) return now.slice(0, 10) > at;
+      return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(at) && now >= at;
+    }
+
+    const states = [f.상태, f.행사상태, f.진행상태, f.신청상태, f.접수상태, f.사전등록, f.취소, end, deadline];
+    const closed = states.some(value => /^(?:행사|세미나|진행|신청|접수|사전등록|등록)?(?:종료|취소|마감)(?:됨)?$/.test(String(value ?? '').replace(/\s+/g, ''))) ||
+      [f.취소, f.취소여부, f.종료, f.신청마감, m.cancelled, m.ended, m.registrationClosed].some(value => value === true || value === 'Y') ||
+      reached(end, day) || reached(deadline, f.신청마감일 || day);
+
+    if (!closed) add(m.registrationPage, '신청 절차 공지 열기');
+  }
+
+  return links.length ? `<div class="resource-links">${links.join(' ')}</div>` : '';
+}
 function materialHTML(r){
   const m=typeof MATERIALS==="undefined" ? null : MATERIALS[r.id];
   if(!m || !urlsOf(r).includes(m.source) || r["확인 결과"]!=="확인 성공" ||
       m.checked!==r["마지막 확인"] || r["행사 상태"]==="공식 취소") return "";
   return '<div class="material"><b>AI 요약</b> '+esc(m.summary)+
-    ' <a href="'+esc(m.source)+'" target="_blank" rel="noopener noreferrer">원문 열기 (포스터 첨부 미확인) ↗</a></div>';
+    resourceLinks(r,m)+"</div>";
 }
 function detailHTML(r) {
   const urls = urlsOf(r);

@@ -54,11 +54,7 @@ function isPast(r, now) {
         !/\/(?:\.{1,2}|j|join|invite|invitation|token|pwd|password|passcode|secret|auth|code|access-code)(?:\/|$)/i.test(raw);
     } catch { return false; }
   }
-function onlineGuidance(mode, actions, inactive) {
-  if (inactive || actions.some(([name]) => name === '온라인 입장 안내')) return null;
-  if (mode !== '온라인' && mode !== '혼합') return null;
-  return ['온라인 입장', '원문에서 신청 후 안내 방식과 접속 절차를 확인하세요.'];
-}
+function routeGuide(r,actions,inactive){if(inactive||(actions||[]).some(a=>(Array.isArray(a)?a[0]:a)==='온라인 입장 안내'))return null;switch(r['사전등록']){case '필요':return ['온라인 입장','사전등록 후 주최 측 안내에서 접속 방법을 확인하세요.'];case '불필요':return ['온라인 입장','사전등록은 필요 없습니다. 주최 측 안내에서 접속 방법을 확인하세요.'];case '명시 없음':default:return ['온라인 입장','주최 측 안내에서 사전등록 필요 여부와 접속 방법을 확인하세요.'];}}
   function guide(r, now = clock()) {
     const mode = format(r), day = r["일시"].slice(0,10), minutes = duration(r);
     const due = deadline(r,now);
@@ -97,7 +93,7 @@ function onlineGuidance(mode, actions, inactive) {
     venue.push(["진행 언어",value(r["진행 언어"])]);
     venue.push(["종료 시각",minutes ? r["종료 일시"]+" (총 "+minutes+"분)" : r._uncertain ? "일시 확인 필요" :
       r["판단 근거"]?.startsWith("종료 시각 불일치") ? "공식 일정표와 본문이 다릅니다. 아래 판단 근거를 확인하세요." : "미공지"]);
-const online = onlineGuidance(mode, actions, inactive);
+const online = routeGuide(r, actions, inactive || !["온라인","혼합"].includes(mode));
 if (online) venue.push(online);
     const access = ["참가비","계단 없는 경로","자막","장애인 화장실","문의 안내"].map(k=>[k,value(r[k])]);
     const note = ended ? "지난 일정입니다." :
