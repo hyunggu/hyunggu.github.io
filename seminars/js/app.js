@@ -18,6 +18,54 @@ async function decodePayload() {
   catch (e) { boot.textContent = "이 브라우저에서는 목록을 표시할 수 없습니다. 최신 Chrome, Safari, Firefox, Edge에서 열어 주세요."; return; }
   main(data);
 })();
+function classify(r){
+  const norm=s=>' '+String(s??'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}_]+/gu,' ')+' ';
+  const title=norm(r['세미나 제목']);
+  const topic=norm(r['주제']);
+  const match=(s,p)=>new RegExp(' (?:'+p+')(?:은|는|이|가|을|를|의|와|과|에|에서|로|으로)? ').test(s);
+  const tags=[];
+  if(r.AI===true) tags.push('AI 관련');
+  if(String(r['주제']??'').trim()==='HCI') tags.push('HCI');
+  const rules=[
+    ['로보틱스','로보틱스|로봇(?:공학|기술|학)?|의료 ?로봇|협동 ?로봇|robot(?:s|ic|ics)?'],
+    ['디지털헬스','디지털 ?헬스(?:케어)?|디지털 ?의료|digital health(?:care)?|digital health care|ehealth'],
+    ['의료정보학','의료 ?정보학|의학 ?정보학|보건 ?정보학|(?:medical|clinical|health|biomedical) informatics'],
+    ['뇌과학','뇌 ?과학|신경 ?과학|인지 ?신경 ?과학|neurosciences?|brain sciences?'],
+    ['인지과학','인지 ?과학|인지 ?심리학|인지 ?신경 ?과학|cognitive (?:science|sciences|psychology|neuroscience)'],
+    ['반도체','반도체(?:공학|소자|기술)?|semiconductors?'],
+    ['컴퓨터과학','컴퓨터 ?(?:과학|공학)|전산학|computer (?:science|engineering)'],
+    ['접근성','접근성|웹 ?접근성|디지털 ?접근성|정보 ?접근성|accessibility|assistive technolog(?:y|ies)|보조 ?공학'],
+    ['데이터 시각화','데이터 ?시각화|정보 ?시각화|(?:data|information) visuali[sz]ation'],
+    ['통계분석','통계(?:적)? ?분석|통계학|통계 ?모형|statistical (?:analysis|analyses|modeling|modelling|inference)|statistics'],
+    ['가상증강현실','가상 ?현실|증강 ?현실|혼합 ?현실|확장 ?현실|가상 ?증강 ?현실|(?:virtual|augmented|mixed|extended) reality']
+  ];
+  for(const [k,p] of rules) if(match(title,p)||match(topic,p)) tags.push(k);
+  return {_tags:tags,_kind:explicitKind(r['세미나 제목'])};
+}
+function explicitKind(title) {
+  const s = String(title ?? '').normalize('NFKC');
+  if (/웨비나|웹\s*세미나|\bwebinars?\b/i.test(s)) return '웨비나';
+  if (/심포지[엄움]|\b(?:symposiums?|symposia)\b/i.test(s)) return '심포지엄';
+  if (/학술\s*대회|학술\s*회의|[컨콘]퍼런스|\bconferences?\b/i.test(s)) return '학술대회';
+  if (/워크\s*[숍샵]|\bworkshops?\b/i.test(s)) return '워크숍';
+  if (/콜로[퀴키][움엄]|\b(?:colloquiums?|colloquia)\b/i.test(s)) return '콜로퀴움';
+  if (/논문\s*(?:공개\s*)?발표|\bpaper[\s-]+presentations?\b/i.test(s)) return '논문발표';
+  if (/포럼|\bforums?\b/i.test(s)) return '포럼';
+  if (/특강|특별\s*강[연의]|초청\s*강연|\b(?:special|invited)[\s-]+lectures?\b/i.test(s)) return '특강';
+  if (/세미나|\bseminars?\b/i.test(s)) return '세미나';
+  return '유형 미확인';
+}
+function initTags(select,rows){
+  const tags=new Set(rows.flatMap(r=>r._tags||[]));
+  select.options.length=1;
+  for(const t of [...tags].sort((a,b)=>a.localeCompare(b,'ko'))) select.add(new Option(t,t));
+}
+function differs(v,wanted){
+  return !!wanted&&(Array.isArray(v)?!v.includes(wanted):v!==wanted);
+}
+function tally(counts,v){
+  for(const x of (Array.isArray(v)?v:[v])) counts.set(x,(counts.get(x)||0)+1);
+}
 function main(DATA) {
 const W = ["일","월","화","수","목","금","토"];
 const $ = id => document.getElementById(id);
@@ -40,16 +88,17 @@ function fill(sel, key) {
 fill($("college"), "주관 단과대학"); fill($("reg"), "사전등록"); fill($("aud"), "참석 대상");
 fill($("department"), "주관 학과"); fill($("subject"), "주제");
 DATA.forEach(r => {
-  Object.assign(r,Attendance.fields(r));
+  Object.assign(r,Attendance.fields(r),classify(r));
   const flags = SOURCE_FLAGS[r.id] || {};
   r._boards = flags.boards || [];
   r._uncertain = flags.date === r["일시"] && r["확인 결과"] !== "확인 성공" &&
     (flags.undated ? "행사일 미확인" : flags.conflict ? "일시 대조 필요" : "");
   r._day = r["일시"].slice(0, 10);
   r._time = r["일시"].slice(11).trim();
-  r._hay = [r["세미나 제목"], r["주제"], r["주제"] === "HCI" ? "인간컴퓨터상호작용 인간컴퓨터 상호작용 인간 컴퓨터상호작용 인간 컴퓨터 상호작용 인간-컴퓨터 상호작용 인간-컴퓨터상호작용 인간-컴퓨터-상호작용 human computer interaction human-computer interaction human-computer-interaction humancomputerinteraction" : "", r.AI ? "AI 인공지능" : "", r["연사"], r["장소"], r["주관기관"], r["건물"], r["호실"], r["캠퍼스"], r["진행 언어"], r["소개"], r["주관 학과"], r["주관 단과대학"], r["게시된 게시판"]].join(" ").normalize("NFC").toLowerCase();
+  r._hay = [r["세미나 제목"], ...r._tags, r._kind, r["주제"], r["주제"] === "HCI" ? "인간컴퓨터상호작용 인간컴퓨터 상호작용 인간 컴퓨터상호작용 인간 컴퓨터 상호작용 인간-컴퓨터 상호작용 인간-컴퓨터상호작용 인간-컴퓨터-상호작용 human computer interaction human-computer interaction human-computer-interaction humancomputerinteraction" : "", r.AI ? "AI 인공지능" : "", r["연사"], r["장소"], r["주관기관"], r["건물"], r["호실"], r["캠퍼스"], r["진행 언어"], r["소개"], r["주관 학과"], r["주관 단과대학"], r["게시된 게시판"]].join(" ").normalize("NFC").toLowerCase();
 });
-const extraFields = {format:"_format",campus:"_campus",language:"_language",organizer:"_host"};
+initTags($("tag"),DATA);
+const extraFields = {kind:"_kind",format:"_format",campus:"_campus",language:"_language",organizer:"_host"};
 for (const [id,key] of Object.entries(extraFields)) fill($(id),key);
 DATA.sort((a, b) => a["일시"].localeCompare(b["일시"]));
 const dated = DATA.filter(r => !r._uncertain);
@@ -370,7 +419,8 @@ function detailHTML(r) {
     <h3>행사 정보와 출처</h3>
     <dl>
     <dt>출처</dt><dd>${sources || "링크 없음"}</dd>
-    <dt>주제</dt><dd>${esc(r["주제"])}</dd>
+    <dt>대표 분야</dt><dd>${esc(r["주제"])}</dd>
+    <dt>관심 태그</dt><dd>${esc((r._tags||[]).join(', ')||'명시적 태그 없음')}</dd><dt>행사 유형</dt><dd>${esc(r._kind||'유형 미확인')}</dd>
     ${r["소개"] ? detailRows([["소개",r["소개"]]]) : ""}
     ${r["주관기관"] ? detailRows([["주관기관",r["주관기관"]]]) : ""}
     <dt>소속</dt><dd>${esc(org)}</dd>
@@ -387,7 +437,7 @@ const TOP = COLS.slice(0, 7);
 function colorOf(r) { const k = TOP.indexOf(r["주관 단과대학"]); return `var(--c${k < 0 ? 0 : k + 1})`; }
 $("legend").innerHTML = TOP.map((c, k) => `<span><i class="dot" style="background:var(--c${k + 1})"></i>${esc(c)}</span>`).join("") + `<span><i class="dot" style="background:var(--c0)"></i>기타</span>`;
 
-const selectors = {...extraFields,college:"주관 단과대학", department:"주관 학과", reg:"사전등록", aud:"참석 대상", subject:"주제"};
+const selectors = {...extraFields,tag:"_tags",college:"주관 단과대학", department:"주관 학과", reg:"사전등록", aud:"참석 대상", subject:"주제"};
 const facetLabels = new WeakMap();
 const seminarAI = /(?:^|[^a-z])ai(?![a-z])|인공지능|(?:^|[^a-z])artificial\s+intelligence(?![a-z])/;
 const seminarUnknown = v => /^(?:미공지|명시\s*없음|미정|미확인|불명|정보\s*없음|[-–]|)$/i.test(String(v ?? "").trim());
@@ -428,7 +478,7 @@ function seminarFilters(applyFuture = true, uncertain = false) {
     let index = -1;
     for (let i = 0; i < facets.length; i++) {
       const { field, value } = facets[i];
-      if (value && r[field] !== value) {
+      if (differs(r[field],value)) {
         if (index !== -1) return -2;
         index = i;
       }
@@ -466,7 +516,7 @@ function refreshFacets() {
     for (let i = 0; i < facets.length; i++) {
       if (miss !== -1 && miss !== i) continue;
       const facet = facets[i], v = r[facet.field];
-      facet.counts.set(v, (facet.counts.get(v) || 0) + 1);
+      tally(facet.counts,v);
       if (miss === i && seminarUnknown(v)) facet.unknown++;
     }
   }
@@ -534,7 +584,7 @@ function appendList(rows,offset){
       const meta = [r["연사"], r["장소"]].filter(Boolean).map(esc).join(" · ");
       html += `<details class="item"><summary><div class="time">${esc(r._time) || "시간 미정"}</div><div class="body">
         <div class="title">${esc(eventTitle(r))}</div>${meta ? `<div class="meta">${meta}</div>` : ""}
-        <div class="tags"><span class="tag">${esc(r["주관 학과"] || r["주관 단과대학"])}</span>${r._format!=="미공지" ? '<span class="tag">'+esc(r._format)+'</span>' : ""}${decisionTags(r)}${urlsOf(r).length ? `<span class="src">원문 링크는 상세 내용에서 확인하세요</span>` : ""}</div></div></summary>
+        <div class="tags"><span class="tag">${esc(r["주제"])}</span><span class="tag">${esc(r["주관 학과"] || r["주관 단과대학"])}</span>${r._format!=="미공지" ? '<span class="tag">'+esc(r._format)+'</span>' : ""}${decisionTags(r)}${urlsOf(r).length ? `<span class="src">원문 링크는 상세 내용에서 확인하세요</span>` : ""}</div></div></summary>
         ${detailHTML(r)}</details>`;
     }
     html += `</div></section>`;
@@ -667,7 +717,7 @@ function renderTopics() {
   const order = [...TOPICS].sort((a, b) => cnt[b] - cnt[a] || TOPICS.indexOf(a) - TOPICS.indexOf(b));
   const thisWeek = weekOf(TODAY);
 
-  let h = `<section><div class="tp-head"><h2>주제별 세미나 수</h2><span class="note">AI 관련 ${aiTotal}건 (${rows.length ? Math.round(aiTotal / rows.length * 100) : 0}%) · 막대를 누르면 아래에 목록이 나옵니다</span>
+  let h = `<section><div class="tp-head"><h2>대표 분야별 일정</h2><p class="note">날짜가 확인된 회차만 대표 분야별로 한 번씩 집계합니다.</p><span class="note">AI 관련 ${aiTotal}건 (${rows.length ? Math.round(aiTotal / rows.length * 100) : 0}%) · 막대를 누르면 아래에 목록이 나옵니다</span>
     <div class="tp-legend"><span><i class="sw" style="background:var(--s-other)"></i>AI 외 주제</span><span><i class="sw" style="background:var(--s-ai)"></i>AI 관련</span></div></div><div class="bars">`;
   for (const t of order) {
     const n = cnt[t], a = ai[t], o = n - a;
@@ -695,7 +745,7 @@ function renderTopics() {
     h += list.length ? list.map(r => `<button type="button" class="ev${r._day < TODAY ? " past" : ""}" data-i="${r._i}"><span class="d">${+r._day.slice(5, 7)}/${+r._day.slice(8, 10)} (${W[dow(r._day)]}) ${esc(r._time)}</span><span class="n">${r.AI ? "<i class=\"sw\" style=\"background:var(--s-ai);display:inline-block;width:8px;height:8px;margin-right:6px\" title=\"AI 관련\"></i>" : ""}${esc(eventTitle(r))}</span></button>`).join("") : `<p class="tp-empty">조건에 맞는 세미나가 없습니다.</p>`;
     h += `</div></section>`;
   } else {
-    h += `<p class="tp-empty">막대나 칸을 누르면 해당 세미나 목록이 여기에 나옵니다. 주제는 제목과 주관 학과를 읽고 하나씩 정한 값입니다.</p>`;
+    h += `<p class="tp-empty">막대나 칸을 누르면 해당 세미나 목록이 여기에 나옵니다. 한 강연에 여러 관심 태그가 붙을 수 있으며, 제목으로 추정한 유형과 태그는 실제 내용과 다를 수 있습니다.</p>`;
   }
   $("topics").innerHTML = `<div class="tp">${h}</div>`;
 }
@@ -868,7 +918,7 @@ document.addEventListener("keydown", e => {
 
 /* ---------- tabs and state ---------- */
 let view = "list";
-const FLABEL = {format:"참여 방식",campus:"캠퍼스",language:"진행 언어",organizer:"주관기관", q:"검색",college:"단과대학",department:"학과",subject:"주제",reg:"사전등록",aud:"참석 대상",from:"시작일",to:"종료일",after:"시작 시각부터",before:"시작 시각까지",finish:"당일 종료 시각까지" };
+const FLABEL = {format:"참여 방식",campus:"캠퍼스",language:"진행 언어",organizer:"주관기관", q:"검색",college:"단과대학",department:"학과",subject:"대표 분야",tag:"관심 태그",kind:"행사 유형",reg:"사전등록",aud:"참석 대상",from:"시작일",to:"종료일",after:"시작 시각부터",before:"시작 시각까지",finish:"당일 종료 시각까지" };
 function clearAll(defaults) {
   for(const id of Object.keys(FLABEL)) $(id).value="";
   $("future").checked=defaults;
