@@ -21,8 +21,9 @@
 
 <!--versions-->
 <details class="sub">
-<summary style="cursor: pointer">버전 v2.2.0 변경 이력</summary>
+<summary style="cursor: pointer">버전 v2.3.0 변경 이력</summary>
 <ol>
+<li data-version="2.3.0"><time datetime="2026-12-26">2026-12-26</time> 버전 v2.3.0 한글 합성어의 강연 유형 인식을 개선하고 대표 분야, 관심 태그, 유형을 조합해 검색할 수 있도록 했습니다.</li>
 <li data-version="2.2.0"><time datetime="2026-12-26">2026-12-26</time> 버전 v2.2.0 공개 강연 검색에 HCI 주제 필터와 한영 동의어 검색을 추가하고 기존 AI 태그를 유지했습니다.</li>
 <li data-version="2.1.1"><time datetime="2026-12-26">2026-12-26</time> 버전 v2.1.1 사전 신청과 온라인 입장 안내를 분리하고 연구데이터 워크숍의 공식 포스터와 신청 절차 공지를 연결했습니다.</li>
 <li data-version="2.1.0"><time datetime="2026-12-25">2026-12-25</time> 버전 v2.1.0 AI 단어 검색과 필터 건수, 당일 종료 시각, 참석 조건, 행사 링크 공유</li>
@@ -48,11 +49,14 @@
     <label>종료일<input type="date" id="to"></label>
     <label for="after">시작 시각부터<input id="after" type="time"></label><label for="before">시작 시각까지<input id="before" type="time"></label><label for="finish">당일 종료 시각까지<input id="finish" type="time"></label>
     <label>학과<select id="department"><option value="">전체 학과</option></select></label>
-    <label>주제<select id="subject"><option value="">전체 주제</option></select></label>
+    <label>대표 분야<select id="subject"><option value="">전체 분야</option></select></label>
+    <label for="tag">관심 태그<select id="tag"><option value="">전체 태그</option></select></label>
+    <label for="kind">행사 유형<select id="kind"><option value="">전체 유형</option></select></label>
     <label>실제 주관기관<select id="organizer"><option value="">전체 주관기관</option></select></label>
     <label>캠퍼스<select id="campus"><option value="">모든 캠퍼스</option></select></label>
     <label>참여 방식<select id="format"><option value="">모든 방식</option></select></label>
     <label>진행 언어<select id="language"><option value="">모든 언어</option></select></label>
+    <p>한 강연에 여러 관심 태그가 붙을 수 있으며, 제목으로 추정한 유형과 태그는 실제 내용과 다를 수 있습니다.</p>
     <p>한국 시간 기준입니다. 시작 시각은 하한과 상한 사이로, 종료 시각은 당일 상한까지로 설정하며 해당 시각이 미확인인 행사는 시간 조건 충족 여부를 판단할 수 없습니다. 필터 건수는 현재 조건에 따라 달라지며 참석 대상과 신청 여부의 미확인은 참석 불가나 신청 불필요를 뜻하지 않습니다.</p>
   </div>
   <div class="row">
