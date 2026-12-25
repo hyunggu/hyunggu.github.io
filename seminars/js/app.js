@@ -34,7 +34,7 @@ function fill(sel, key) {
   const c = Object.create(null);
   DATA.forEach(r => { c[r[key]] = (c[r[key]] || 0) + 1; });
   Object.entries(c).sort((a, b) => b[1] - a[1]).forEach(([v, n]) => {
-    const o = document.createElement("option"); o.value = v; o.textContent = `${v} (${n})`; sel.appendChild(o);
+    const o = document.createElement("option"); o.value = v; o.textContent = v; sel.appendChild(o);
   });
 }
 fill($("college"), "주관 단과대학"); fill($("reg"), "사전등록"); fill($("aud"), "참석 대상");
@@ -75,6 +75,75 @@ function audTag(v) {
   if (v === "서울대 구성원만") return `<span class="tag no">서울대 구성원만</span>`;
   return "";
 }
+function decisionTags(r) {
+  const val = v => v == null ? '' : String(v).trim();
+  const unknown = v => /^(?:|미공지|명시 없음|미상|미확인|확인 필요|정보 없음|불명|-)$/i.test(val(v));
+  const tag = s => '<span class="tag decision">' + esc(s) + '</span>';
+  const reg = val(r['사전등록']);
+  const aud = val(r['참석 대상']);
+  const qual = val(r['참가 자격']);
+  const lang = val(r['진행 언어']);
+  const deadline = val(r['신청 마감']);
+  const status = val(r['행사 상태']);
+  const check = val(r['확인 결과']);
+  const blocked = Attendance.isPast(r, Attendance.clock()) || /취소|종료|일시\s*(?:불명|미상|미정)|접속\s*실패|공지\s*삭제/.test(status + ' ' + check) || !!r._uncertain;
+  const now = Attendance.clock();
+  const closed = /^(?:신청\s*마감|접수\s*마감|마감|마감됨)$/.test(deadline) || /신청\s*마감|접수\s*마감/.test(status) || (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(deadline) && deadline <= now) || (/^\d{4}-\d{2}-\d{2}$/.test(deadline) && deadline < now.slice(0, 10));
+  const conditional = /외부인\s*(?:참석\s*)?가능/.test(aud) && !unknown(qual);
+  const tags = [];
+  const missing = [];
+  if (closed) tags.push(tag('신청 마감'));
+  if (!blocked) {
+    if (unknown(aud)) missing.push('대상');
+    else if (conditional) {
+      const short = Array.from(qual).length <= 24 && !/[\r\n]/.test(qual);
+      tags.push(tag(short ? '참가 조건 ' + qual : '외부인 조건부 참석 상세 확인'));
+    } else {
+      const a = audTag(aud);
+      if (a) tags.push(a);
+    }
+    if (!closed) {
+      if (unknown(reg)) missing.push('신청');
+      else {
+        const b = regTag(reg);
+        if (b) tags.push(b);
+        else if (/^(?:필수|신청 필수|사전등록 필수|사전신청 필수)$/.test(reg)) tags.push(tag('신청 필수'));
+        else tags.push(tag('신청 조건 상세 확인'));
+      }
+    }
+    if (missing.length) tags.push(tag(missing.join(' 및 ') + ' 미확인'));
+  }
+  if (!unknown(lang)) tags.push(tag(lang));
+  return tags.join('');
+}
+function decisionNote(r, info) {
+  const note = info.note;
+  if (note !== "" && note !== "참석 대상과 사전등록 여부를 주최 측에 확인하세요.") return note;
+
+  const text = v => String(v ?? "").trim();
+  const missing = v => ["", "명시 없음", "미공지"].includes(text(v));
+
+  if (r._format === "혼합") {
+    return "대면과 온라인 각각의 신청 여부와 정원을 주최 측에 확인하세요.";
+  }
+
+  const target = text(r["참석 대상"]);
+  const eligibility = text(r["참가 자격"]);
+
+  if (target === "외부인 가능" && !missing(eligibility) &&
+      !["없음", "제한 없음", "무관", "누구나"].includes(eligibility)) {
+    return "자유입장으로 간주하지 말고 참가 조건을 주최 측에 확인하세요.";
+  }
+
+  const checkTarget = missing(target);
+  const checkRegistration = missing(r["사전등록"] ?? r["사전등록 여부"]);
+
+  if (checkTarget && checkRegistration) return "참석 대상과 사전등록 여부를 주최 측에 확인하세요.";
+  if (checkTarget) return "참석 대상을 주최 측에 확인하세요.";
+  if (checkRegistration) return "사전등록 여부를 주최 측에 확인하세요.";
+  return "";
+}
+
 function urlsOf(r) { return (r["상세URL"] || "").split(/\s*[|;\n]\s*|\s+/).filter(u => /^https?:\/\//.test(u)); }
 function eventTitle(r) {
   const labels = [];
@@ -106,6 +175,119 @@ for(const entry of dated){
   if(!byTopic.has(entry["주제"]))byTopic.set(entry["주제"],[]);
   byTopic.get(entry["주제"]).push(entry);
 }
+// 버전 이력: AI 단어 검색과 필터 건수, 당일 종료 시각, 참석 조건, 행사 링크 공유
+
+function isEventUUID(id) {
+  return typeof id === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+}
+
+function eventShareURL(id) {
+  if (!isEventUUID(id)) return "";
+  if (!/^https?:$/.test(location.protocol)) return "";
+
+  const url = new URL(location.href);
+  url.username = "";
+  url.password = "";
+  url.search = "";
+  url.hash = "";
+  url.searchParams.set("event", id);
+
+  return url.href;
+}
+
+function shareHTML(r) {
+  const url = eventShareURL(r?.id);
+  if (!url) return "";
+
+  return `
+    <div class="cal-save" data-event-share>
+      <button type="button" class="btn"
+              data-event-copy="${esc(r.id)}">
+        행사 링크 복사
+      </button>
+      <a href="${esc(url)}"
+         data-event-fallback hidden>행사 링크 열기 및 직접 복사</a>
+      <span role="status" aria-live="polite"
+            aria-atomic="true" data-event-status></span>
+    </div>
+  `;
+}
+
+async function copyEventLink(button) {
+  const url = eventShareURL(button.dataset.eventCopy);
+  const box = button.closest("[data-event-share]");
+  if (!url || !box || button.disabled) return;
+
+  const status = box.querySelector("[data-event-status]");
+  const fallback = box.querySelector("[data-event-fallback]");
+  if (!status || !fallback) return;
+
+  button.disabled = true;
+  status.textContent = "복사 중입니다.";
+  fallback.hidden = true;
+
+  try {
+    await navigator.clipboard.writeText(url);
+    status.textContent = "행사 링크를 복사했습니다.";
+  } catch {
+    fallback.href = url;
+    fallback.hidden = false;
+    status.textContent =
+      "자동 복사에 실패했습니다. 행사 링크를 직접 열거나 링크 주소를 복사해 주세요.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function initEventLinks() {
+  if (initEventLinks.initialized) return;
+  initEventLinks.initialized = true;
+
+  if (!/^https?:$/.test(location.protocol)) return;
+
+  document.addEventListener("click", (e) => {
+    if (!(e.target instanceof Element)) return;
+
+    const button = e.target.closest("button[data-event-copy]");
+    if (!button || !button.closest("[data-event-share]")) return;
+
+    void copyEventLink(button);
+  });
+
+  const ids = new URL(location.href).searchParams.getAll("event");
+  if (!ids.length) return;
+
+  const id = ids[0];
+  const record = ids.length === 1 && isEventUUID(id)
+    ? DATA.find((r) => r.id === id)
+    : null;
+
+  if (record) {
+    showEvent(record);
+    return;
+  }
+
+  const out = $("out");
+  if (!out) return;
+
+  const notice = document.createElement("p");
+  notice.setAttribute("role", "status");
+  notice.textContent =
+    "해당 행사를 찾을 수 없습니다. 행사 링크를 확인해 주세요.";
+  out.before(notice);
+}
+
+function clearEventLink() {
+  if (!/^https?:$/.test(location.protocol)) return;
+
+  const url = new URL(location.href);
+  if (!url.searchParams.has("event")) return;
+
+  url.searchParams.delete("event");
+  history.replaceState(history.state, "", url.href);
+}
+
 function extraHTML(r){
   const saveButton=Attendance.canSave(r) ?
     '<div class="cal-save"><button type="button" class="btn" data-ics="'+r._i+'">내 일정에 저장 (.ics)</button><small>변경 사항은 자동으로 반영되지 않습니다.</small></div>' : "";
@@ -124,6 +306,7 @@ function materialHTML(r){
 function detailHTML(r) {
   const urls = urlsOf(r);
   const info = Attendance.guide(r);
+  info.note = decisionNote(r,info);
   const sources = urls.map((u,i)=>'<a class="source-link" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+
     sourceName(r,i)+(urls.length>1 ? " "+(i+1) : "")+" ↗</a>").join(" ");
   const campusMap = r["캠퍼스"]==="관악" && r["건물"] && r["확인 결과"]==="확인 성공" &&
@@ -155,7 +338,7 @@ function detailHTML(r) {
     <dt>판단 근거</dt><dd>${esc(r["판단 근거"]) || "없음"}</dd>
     <dt>게시판</dt><dd>${esc(r["게시된 게시판"])}</dd>
     <dt>마지막 확인</dt><dd>${r["마지막 확인"] ? esc(r["마지막 확인"]) + " (한국 시간)" : "확인 기록 없음"}</dd>
-  </dl>${extraHTML(r)}</div>`;
+  </dl>${shareHTML(r)}${extraHTML(r)}</div>`;
 }
 DATA.forEach((r, i) => { r._i = i; });
 
@@ -166,16 +349,114 @@ function colorOf(r) { const k = TOP.indexOf(r["주관 단과대학"]); return `v
 $("legend").innerHTML = TOP.map((c, k) => `<span><i class="dot" style="background:var(--c${k + 1})"></i>${esc(c)}</span>`).join("") + `<span><i class="dot" style="background:var(--c0)"></i>기타</span>`;
 
 const selectors = {...extraFields,college:"주관 단과대학", department:"주관 학과", reg:"사전등록", aud:"참석 대상", subject:"주제"};
-function filtered(applyFuture=true, uncertain=false) {
-  const q = $("q").value.normalize("NFC").trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const terms = Object.entries(selectors).filter(([k])=>$(k).value).map(([k,key])=>[key,$(k).value]);
-  const [from,to,after,before] = ["from","to","after","before"].map(k=>$(k).value);
-  const now=Attendance.clock();
-  const future = applyFuture && $("future").checked;
-  return DATA.filter(r => Boolean(r._uncertain) === uncertain &&
-    terms.every(([key,v])=>r[key]===v) && q.every(t=>r._hay.includes(t)) &&
-    (uncertain || ((!future || !Attendance.isPast(r,now)) && (!from || r._day>=from) && (!to || r._day<=to) &&
-    (!after || r._time>=after) && (!before || (r._time && r._time<=before)))));
+const facetLabels = new WeakMap();
+const seminarAI = /(?:^|[^a-z])ai(?![a-z])|인공지능|(?:^|[^a-z])artificial\s+intelligence(?![a-z])/;
+const seminarUnknown = v => /^(?:미공지|명시\s*없음|미정|미확인|불명|정보\s*없음|[-–]|)$/i.test(String(v ?? "").trim());
+
+function seminarFilters(applyFuture = true, uncertain = false) {
+  const val = id => $(id)?.value || "";
+  const words = val("q").normalize("NFC").toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const tests = words.map(w => w === "ai" || w === "인공지능"
+    ? h => seminarAI.test(h) : h => h.includes(w));
+  const facets = Object.entries(selectors).map(([id, field]) => ({
+    id, field, value: val(id), counts: new Map(), unknown: 0
+  }));
+  const from = val("from"), to = val("to");
+  const after = val("after"), before = val("before"), finish = val("finish");
+  const future = !uncertain && applyFuture && $("future")?.checked;
+  const now = future ? Attendance.clock() : null;
+
+  function common(r) {
+    if (!!r._uncertain !== uncertain) return false;
+    if (!uncertain) {
+      if (from && r._day < from || to && r._day > to) return false;
+      if ((after || before) && !r._time) return false;
+      if (after && r._time < after || before && r._time > before) return false;
+      if (future && Attendance.isPast(r, now)) return false;
+    }
+    return tests.every(test => test(r._hay || ""));
+  }
+
+  function finishState(r) {
+    if (uncertain || !finish) return 1;
+    const end = r["종료 일시"] ?? r["종료일시"] ?? "";
+    if (!(Attendance.duration(r) > 0) ||
+        !/^\d{4}-\d{2}-\d{2} (?:[01]\d|2[0-3]):[0-5]\d$/.test(end)) return -1;
+    return end.slice(0, 10) === r._day && end.slice(11) <= finish ? 1 : 0;
+  }
+
+  function mismatch(r) {
+    let index = -1;
+    for (let i = 0; i < facets.length; i++) {
+      const { field, value } = facets[i];
+      if (value && r[field] !== value) {
+        if (index !== -1) return -2;
+        index = i;
+      }
+    }
+    return index;
+  }
+
+  return { facets, common, finishState, mismatch, from, to, after, before, finish };
+}
+
+function filtered(applyFuture = true, uncertain = false) {
+  const f = seminarFilters(applyFuture, uncertain);
+  return DATA.filter(r => f.common(r) && f.mismatch(r) === -1 && f.finishState(r) === 1);
+}
+
+function refreshFacets() {
+  const f = seminarFilters();
+  const { facets, from, to, after, before, finish } = f;
+  const names = { language: "언어", format: "진행 방식", aud: "참석 대상", reg: "등록" };
+  const messages = [];
+  let unknownFinish = 0;
+  if (from && to && from > to) messages.push("시작 날짜 하한이 상한보다 늦습니다.");
+  if (after && before && after > before) messages.push("시작 시각 하한이 상한보다 늦습니다.");
+  if (after && finish && after > finish) messages.push("시작 시각 하한이 종료 시각 상한보다 늦습니다.");
+
+  for (const r of DATA) {
+    if (!f.common(r)) continue;
+    const miss = f.mismatch(r);
+    if (miss === -2) continue;
+    const state = f.finishState(r);
+    if (state !== 1) {
+      if (state === -1 && miss === -1) unknownFinish++;
+      continue;
+    }
+    for (let i = 0; i < facets.length; i++) {
+      if (miss !== -1 && miss !== i) continue;
+      const facet = facets[i], v = r[facet.field];
+      facet.counts.set(v, (facet.counts.get(v) || 0) + 1);
+      if (miss === i && seminarUnknown(v)) facet.unknown++;
+    }
+  }
+
+  for (const { id, value, counts, unknown } of facets) {
+    const select = $(id);
+    if (!select) continue;
+    for (const option of select.options) {
+      const v = option.value;
+      if (!facetLabels.has(option)) {
+        facetLabels.set(option, option.textContent);
+        option.value = v;
+      }
+      const label = facetLabels.get(option);
+      option.textContent = v ? `${label} (${counts.get(v) || 0}건)` : label;
+      option.disabled = false;
+    }
+    if (names[id] && value && !seminarUnknown(value) && unknown)
+      messages.push(`다른 조건에 맞지만 ${names[id]} 미공지 또는 명시 없음으로 제외된 일정이 ${unknown}건입니다.`);
+  }
+
+  if (finish && unknownFinish)
+    messages.push(`종료 시각 미확인으로 제외된 일정이 ${unknownFinish}건입니다.`);
+  const note = $("filter-note");
+  if (note) {
+    note.setAttribute("role", "status");
+    note.textContent = messages.join(" ");
+    note.hidden = messages.length === 0;
+  }
 }
 
 function renderList() {
@@ -214,7 +495,7 @@ function appendList(rows,offset){
       const meta = [r["연사"], r["장소"]].filter(Boolean).map(esc).join(" · ");
       html += `<details class="item"><summary><div class="time">${esc(r._time) || "시간 미정"}</div><div class="body">
         <div class="title">${esc(eventTitle(r))}</div>${meta ? `<div class="meta">${meta}</div>` : ""}
-        <div class="tags"><span class="tag">${esc(r["주관 학과"] || r["주관 단과대학"])}</span>${r._format!=="미공지" ? '<span class="tag">'+esc(r._format)+'</span>' : ""}${regTag(r["사전등록"])}${audTag(r["참석 대상"])}${urlsOf(r).length ? `<span class="src">원문 링크는 상세 내용에서 확인하세요</span>` : ""}</div></div></summary>
+        <div class="tags"><span class="tag">${esc(r["주관 학과"] || r["주관 단과대학"])}</span>${r._format!=="미공지" ? '<span class="tag">'+esc(r._format)+'</span>' : ""}${decisionTags(r)}${urlsOf(r).length ? `<span class="src">원문 링크는 상세 내용에서 확인하세요</span>` : ""}</div></div></summary>
         ${detailHTML(r)}</details>`;
     }
     html += `</div></section>`;
@@ -504,11 +785,11 @@ function openPanel(html) {
   lastFocus = document.activeElement;
   $("panel").innerHTML = html; $("scrim").hidden = false; $("panel").scrollTop=0; $("panel").focus();
 }
-function closePanel() { $("scrim").hidden = true; $("panel").innerHTML = ""; if (lastFocus) lastFocus.focus(); }
+function closePanel() { clearEventLink(); $("scrim").hidden = true; $("panel").innerHTML = ""; if (lastFocus) lastFocus.focus(); }
 function whenText(r) { if(r._uncertain) return r._uncertain; return `${multiYear ? r._day.slice(0,4)+"년 " : ""}${+r._day.slice(5, 7)}월 ${+r._day.slice(8, 10)}일 (${W[dow(r._day)]}) ${r._time || "시간 미정"}`; }
 function showEvent(r) {
   const meta = [r["연사"], r["장소"]].filter(Boolean).map(esc).join(" · ");
-  openPanel(`<div class="panel-h"><i class="dot" style="background:${colorOf(r)}"></i><h2 id="panel-title">${esc(eventTitle(r))}<div class="when">${whenText(r)}${meta ? "<br>" + meta : ""}</div><div class="tags">${r._format!=="미공지" ? '<span class="tag">'+esc(r._format)+'</span>' : ""}${regTag(r["사전등록"])}${audTag(r["참석 대상"])}</div></h2><button type="button" class="iconbtn" data-close aria-label="닫기">&times;</button></div>${detailHTML(r)}`);
+  openPanel(`<div class="panel-h"><i class="dot" style="background:${colorOf(r)}"></i><h2 id="panel-title">${esc(eventTitle(r))}<div class="when">${whenText(r)}${meta ? "<br>" + meta : ""}</div><div class="tags">${r._format!=="미공지" ? '<span class="tag">'+esc(r._format)+'</span>' : ""}${decisionTags(r)}</div></h2><button type="button" class="iconbtn" data-close aria-label="닫기">&times;</button></div>${detailHTML(r)}`);
 }
 function showDay(day) {
   const evs = filtered().filter(r => r._day === day);
@@ -548,7 +829,7 @@ document.addEventListener("keydown", e => {
 
 /* ---------- tabs and state ---------- */
 let view = "list";
-const FLABEL = {format:"참여 방식",campus:"캠퍼스",language:"진행 언어",organizer:"주관기관", q:"검색",college:"단과대학",department:"학과",subject:"주제",reg:"사전등록",aud:"참석 대상",from:"시작일",to:"종료일",after:"시작 시각부터",before:"시작 시각까지" };
+const FLABEL = {format:"참여 방식",campus:"캠퍼스",language:"진행 언어",organizer:"주관기관", q:"검색",college:"단과대학",department:"학과",subject:"주제",reg:"사전등록",aud:"참석 대상",from:"시작일",to:"종료일",after:"시작 시각부터",before:"시작 시각까지",finish:"당일 종료 시각까지" };
 function clearAll(defaults) {
   for(const id of Object.keys(FLABEL)) $(id).value="";
   $("future").checked=defaults;
@@ -576,7 +857,7 @@ function markFilters() {
   box.hidden = !on.length;
   box.innerHTML = on.length ? `<b>필터 적용 중</b>` + on.map(([k, v]) => `<button type="button" class="fchip" data-fk="${k}" aria-label="${FLABEL[k] || "선택"} 필터 해제: ${esc(v)}">${FLABEL[k] || "선택"}: ${esc(v)} <span aria-hidden="true">✕</span></button>`).join("") + `<button type="button" class="fclear" data-fall>모두 해제</button>` : "";
 }
-function render() { syncFilters(); markFilters(); view === "list" ? renderList() : view === "calendar" ? renderCal() : renderTopics(); }
+function render() { refreshFacets(); syncFilters(); markFilters(); view === "list" ? renderList() : view === "calendar" ? renderCal() : renderTopics(); }
 function setView(v, push) {
   view = ["calendar", "topics"].includes(v) ? v : "list";
   const cal = view === "calendar", top = view === "topics";
@@ -650,4 +931,5 @@ $("active").addEventListener("click",e=>{
 $("reset").onclick=()=>{clearAll(true);cursor=TODAY>LAST?LAST:TODAY<FIRST?FIRST:TODAY;render();save()};
 let resizeT; window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (view === "calendar" && mode === "month") renderCal(); }, 150); });
 setView(location.hash ? location.hash.slice(1) : (initialSeminarView || "list"), false);
+initEventLinks();
 }

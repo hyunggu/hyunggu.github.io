@@ -325,3 +325,5 @@ header.top details.sub > ol > li::marker {
     word-break: break-word;
   }
 }
+
+#filter-note{box-sizing:border-box;max-width:100%;padding:.75rem 1rem;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-inline-start:4px solid var(--fg);border-radius:.5rem;line-height:1.6;overflow-wrap:anywhere}#filter-note[hidden]{display:none}.tag.decision{display:inline-block;box-sizing:border-box;max-width:100%;padding:.2rem .5rem;color:var(--fg);background:var(--surface);border:1px solid var(--fg);border-radius:.4rem;font-size:.875rem;font-weight:600;line-height:1.45;white-space:normal;overflow-wrap:anywhere}@media(max-width:480px){#filter-note{padding:.625rem}.tag.decision{padding:.15rem .375rem}}
