@@ -14,8 +14,10 @@ const MATERIALS = {
   "3c734e47-4802-53c3-aca4-a7c50f5f84ec": {
     "summary": "연구데이터 공개와 재사용 및 관리 사례, 데이터 플랫폼과 대학 아카이브 구축을 다룬다.",
     "source": "https://www.snu.ac.kr/snunow/events?md=v&bbsidx=181292",
-    "checked": "2026-12-25 21:25",
-    "format": "PNG"
+    "checked": "2026-12-26 00:07",
+    "format": "PNG",
+    "posterPage": "https://eng.snu.ac.kr/communication/notice/notice?bbsidx=8641&md=v",
+    "registrationPage": "https://gses.snu.ac.kr/news/notice/notice?bbsidx=6359&md=v"
   },
   "0796d6b1-19ec-512a-b94a-67a6ba9e118b": {
     "summary": "비교문학의 관점에서 이주와 연대, 한국영화의 국제적 수용, 몸과 기술을 주제로 세 차례 연속 강연을 진행한다.",
