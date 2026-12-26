@@ -520,6 +520,93 @@ function setupGeo(render) {
 // render 내부: geo.show(rows); const filtered = rows.filter(geo.accept);
 // 전체 초기화 내부: geo.reset(); 이후 기존 render() 한 번 호출
 
+function mountTerms(root, from, to, future, terms, dates, url) {
+  const el = (tag, text = '') => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  };
+
+  const label = el('label', '서울대학교 학기 ');
+  const select = el('select');
+  select.style.maxWidth = '100%';
+  select.append(el('option', '직접 날짜 선택'));
+  terms.forEach(([name]) => select.append(el('option', name)));
+  label.append(select);
+
+  const note = el('p', '학기를 선택하면 해당 기간을 모든 대학의 행사에 적용하고 지난 일정도 표시합니다. ');
+  const source = el('a', '서울대학교 공식 학사일정');
+  source.href = url;
+  source.target = '_blank';
+  source.rel = 'noopener noreferrer';
+  note.append(source);
+
+  const toggle = el('label');
+  const check = el('input');
+  check.type = 'checkbox';
+  toggle.append(check, ' 서울대학교 학사일정 표시');
+
+  const panel = el('section');
+  panel.setAttribute('aria-label', '선택 기간의 서울대학교 학사일정');
+  const status = el('p');
+  status.setAttribute('role', 'status');
+  const list = el('ul');
+  panel.append(status, list);
+  root.append(label, note, toggle, panel);
+
+  const time = iso => {
+    const node = el('time', iso);
+    node.dateTime = iso;
+    return node;
+  };
+
+  function render() {
+    panel.hidden = !check.checked;
+    list.replaceChildren();
+    if (panel.hidden) return;
+
+    const a = from.value, b = to.value;
+    if (a && b && a > b) {
+      status.textContent = '시작일이 종료일보다 늦습니다.';
+      return;
+    }
+
+    for (const [name, start, end] of dates) {
+      if ((a && end < a) || (b && start > b)) continue;
+      const item = el('li', name + ' ');
+      item.append(time(start));
+      if (start !== end) item.append(' ~ ', time(end));
+      list.append(item);
+    }
+
+    const count = list.childElementCount;
+    status.textContent = count
+      ? `서울대학교 학사일정 ${count}건`
+      : '선택 기간에 해당하는 서울대학교 학사일정이 없습니다.';
+  }
+
+  function sync() {
+    select.selectedIndex = terms.findIndex(
+      ([, start, end]) => start === from.value && end === to.value
+    ) + 1;
+    render();
+  }
+
+  select.addEventListener('change', () => {
+    const term = terms[select.selectedIndex - 1];
+    from.value = term ? term[1] : '';
+    to.value = term ? term[2] : '';
+    if (term) future.checked = false;
+    from.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  check.addEventListener('change', render);
+  from.addEventListener('input', sync);
+  to.addEventListener('input', sync);
+  sync();
+  return sync;
+}
+
 function main(DATA) {
   for (const r of DATA) {
     for (const k of ['장소','이전 장소','건물','호실','캠퍼스']) {
@@ -568,6 +655,10 @@ DATA.forEach(r => {
   r._searchBody=[r["소개"],summary,r["연사"],r["장소"],r["주관기관"],r["주관 학과"],r["주관 단과대학"],professorName].join(" ");
   r._hay = [universityTerms(r),professorName,summary, r["세미나 제목"], ...r._tags, r._kind, r["주제"], r["주제"] === "HCI" ? "인간컴퓨터상호작용 인간컴퓨터 상호작용 인간 컴퓨터상호작용 인간 컴퓨터 상호작용 인간-컴퓨터 상호작용 인간-컴퓨터상호작용 인간-컴퓨터-상호작용 human computer interaction human-computer interaction human-computer-interaction humancomputerinteraction" : "", r.AI ? "AI 인공지능" : "", r["연사"], r["장소"], r["주관기관"], r["건물"], r["호실"], r["캠퍼스"], r["진행 언어"], r["소개"], r["주관 학과"], r["주관 단과대학"], r["게시된 게시판"]].join(" ").normalize("NFC").toLowerCase();
 });
+const bookmarks = window.makeSaved(DATA.map(r=>({
+  id:r.id,title:eventTitle(r),start:r._uncertain?'':r['일시'],
+  end:r['종료 일시'],cancelled:r['행사 상태']==='공식 취소'
+})), $('saved-list'), id=>showEvent(DATA.find(r=>r.id===id)));
 initTags($("tag"),DATA);
 const tagPicker=makeTagPicker($("tag"),$("tag-picker"),()=>{render();save();});
 activeSchools=schoolOptions(SCHOOLS).filter(s=>DATA.some(r=>r._school===s));
@@ -687,6 +778,42 @@ function noticeStatus(r) {
     previous.unshift(r["확인 결과"] + " (" + r["확인 시도"] + "). 이전 정보를 표시합니다. 참석 전 주최 측에 확인하세요.");
   if (!previous.length) return "";
   return '<div class="notice-status">' + previous.map(esc).join("<br>") + '</div>';
+}
+const SOURCE_ISSUES = {
+  "https://www.snu.ac.kr/snunow/events?md=v&bbsidx=178823": {
+    "kind": "404",
+    "day": "2026-12-27"
+  },
+  "https://health.snu.ac.kr/%ec%84%b8%eb%af%b8%eb%82%98%ec%a0%95%eb%b3%b4/?mod=document&uid=5873": {
+    "kind": "TLS",
+    "day": "2026-12-27"
+  },
+  "https://aerospace.snu.ac.kr/board/seminars?bm=v&bbsidx=31582&page=1": {
+    "kind": "404",
+    "day": "2026-12-27"
+  },
+  "https://stat.snu.ac.kr/33112/": {
+    "kind": "404",
+    "day": "2026-12-27"
+  },
+  "https://psych.snu.ac.kr/bbs/bbs63/33.html": {
+    "kind": "404",
+    "day": "2026-12-27"
+  }
+};
+function sourceAnchor(url, label, issue, esc) {
+  const text = esc(String(label));
+  if (issue) {
+    return `<span>${text} ${esc(String(issue.day))} 검사 결과(${esc(String(issue.kind))}) 해당 주소를 확인하기 어렵습니다. 행사 취소를 뜻하지 않습니다.</span>`;
+  }
+  let link;
+  try {
+    link = new URL(url);
+  } catch {
+    return `<span>${text}</span>`;
+  }
+  if (link.protocol !== "https:") return `<span>${text}</span>`;
+  return `<a href="${esc(link.href)}" target="_blank" rel="noopener noreferrer" class="source-link">${text} ↗</a>`;
 }
 function sourceName(r, i) {
   return r._boards.includes(i) ? "게시판에서 확인" : "원문 공지";
@@ -875,8 +1002,7 @@ function detailHTML(r) {
   const urls = urlsOf(r);
   const info = Attendance.guide(r);
   info.note = Attendance.inviteOnly(r) ? '초청받은 분만 참여할 수 있습니다.' : decisionNote(r,info);
-  const sources = urls.map((u,i)=>'<a class="source-link" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+
-    sourceName(r,i)+(urls.length>1 ? " "+(i+1) : "")+" ↗</a>").join(" ");
+  const sources = urls.map((u,i)=>sourceAnchor(u,sourceName(r,i)+(urls.length>1 ? " "+(i+1) : ""),SOURCE_ISSUES[u],esc)).join(" ");
   const campusMap = r._school==="서울대학교" && r["캠퍼스"]==="관악" && r["건물"] && r["확인 결과"]==="확인 성공" &&
     r["행사 상태"]!=="공식 취소" && r._format!=="온라인" && !r._uncertain &&
     r._day>=todayKST() && !r["지도URL"] && (!Attendance.duration(r)||r["종료 일시"]>Attendance.clock()) ?
@@ -897,7 +1023,7 @@ function detailHTML(r) {
     ${info.note ? '<p class="advice">'+esc(info.note)+'</p>' : ""}
     ${buttons ? '<div class="actions">'+buttons+'</div>' : ""}
     ${access}
-    <h3>행사 정보와 출처</h3>
+    ${bookmarks.button(r.id)}<h3>행사 정보와 출처</h3>
     <dl>
     <dt>출처</dt><dd>${sources || "링크 없음"}</dd>
     <dt>대학</dt><dd>${esc(r._school)}</dd><dt>지역</dt><dd>${esc(r._region)}</dd>
@@ -1514,7 +1640,10 @@ function clearAll(defaults) {
 }
 function weekStart(){return addDays(todayKST(), -dow(todayKST()));}
 function thisWeek(){return $("from").value===weekStart() && $("to").value===addDays(weekStart(),6);}
+const syncTerms=mountTerms($("term-list"),$("from"),$("to"),$("future"),[["2026학년도 2학기 전체", "2026-09-01", "2027-02-28"], ["2026학년도 2학기 정규 수업", "2026-09-01", "2026-12-14"], ["2026학년도 동계 계절수업", "2026-12-22", "2027-01-25"]],
+[["개강부터 종강까지", "2026-09-01", "2026-12-14"], ["보강", "2026-12-15", "2026-12-21"], ["동계휴가", "2026-12-22", "2027-02-28"], ["동계 계절수업", "2026-12-22", "2027-01-25"], ["성적제출 마감", "2027-01-02", "2027-01-02"], ["계절수업 취소 마감", "2027-01-07", "2027-01-07"], ["2027학년도 1학기 수강신청", "2027-01-26", "2027-02-02"], ["계절수업 성적제출 마감", "2027-01-28", "2027-01-28"], ["2027학년도 1학기 재학생 등록", "2027-02-19", "2027-02-25"], ["전기 학위수여식", "2027-02-24", "2027-02-24"], ["2027학년도 1학기 입학식", "2027-02-25", "2027-02-25"]],"https://www.snu.ac.kr/academics/resources/calendar?year=2026");
 function syncFilters(){
+  syncTerms();
   $("schoolStats").textContent=schoolSummary(filtered());
   const extra = filtered(false,true);
   $("review-wrap").hidden=!extra.length;
