@@ -101,6 +101,163 @@ function universityTerms(r) {
   return school;
 }
 
+
+function setupResearch(render,openEvent){
+  const input=document.getElementById('researchQ');
+  const out=document.getElementById('researchResults');
+  const aliases=new Map(),index=new WeakMap();
+  const groups=[
+    'AI 인공지능','사용자 이용자 인간 사람 human humans user users people',
+    '신뢰 믿음 신뢰도 신뢰성 trust trusting trustworthy trustworthiness',
+    '의사결정 결정 판단 선택 decision decisions decisionmaking judgment judgement choice choices',
+    '상호작용 interaction interactions','로봇 robot robots robotics','데이터 data',
+    '머신러닝 기계학습 ml','딥러닝 심층학습','LLM 대규모언어모델 거대언어모델 llms',
+    '공정성 공정 형평성 fairness equity','편향 편견 bias biases','윤리 ethics ethical',
+    '개인정보 프라이버시 사생활 privacy','보안 security cybersecurity',
+    '교육 교육학 education educational teaching','학습 learning','인지 cognition cognitive',
+    '건강 보건 헬스케어 health healthcare','의료 의학 medical medicine clinical',
+    '기후 기후변화 climate','환경 environment environmental','에너지 energy',
+    '경제 경제학 economy economics economic','금융 finance financial',
+    '사회 society social','불평등 inequality','정책 policy policies','언어 language linguistic'
+  ];
+  for(const group of groups){
+    const a=group.split(' ');
+    for(const w of a) aliases.set(w.toLowerCase(),a[0]);
+  }
+  const stop=new Set('어떤 어떻게 무엇 무엇인가 왜 얼마나 영향 효과 관계 연구 방법 대한 관한 위한 통해 미치는 미치는가 주는 주는가 하는 하는가 있는 있는가 할 수 있다 그리고 또는 및 the a an and or of in on to for with from how what why does do is are can impact effect effects study research'.split(' '));
+  function tokens(value){
+    const text=String(value??'').normalize('NFKC').toLowerCase()
+      .replace(/artificial[\s-]+intelligence|인공\s+지능/g,'ai')
+      .replace(/decision[\s-]+making|의사\s+결정/g,'의사결정')
+      .replace(/machine[\s-]+learning|기계\s+학습/g,'머신러닝')
+      .replace(/deep[\s-]+learning|딥\s+러닝/g,'딥러닝')
+      .replace(/large[\s-]+language[\s-]+models?/g,'llm');
+    const set=new Set();
+    for(let w of text.match(/[a-z0-9가-힣]+/g)||[]){
+      if(stop.has(w)) continue;
+      if(!aliases.has(w)) w=w.replace(/(으로부터|에서는|에게는|으로는|에서|에게|으로|에는|부터|까지|보다|처럼|하고|[은는이가을를의와과에로도만])$/,'');
+      if(w.length>1&&!stop.has(w)) set.add(aliases.get(w)||w);
+    }
+    return set;
+  }
+  const weight=k=>k==='AI'?1:k==='사용자'?2:10;
+  let empty,keys,priority,memo;
+  function sync(){
+    empty=!input.value.trim();
+    keys=[...tokens(input.value)];
+    priority=Math.max(0,...keys.map(weight));
+    memo=new WeakMap();
+    out.textContent='';
+  }
+  function match(r){
+    if(memo.has(r)) return memo.get(r);
+    if(!index.has(r)) index.set(r,[tokens(r['세미나 제목']),tokens(r['주제'])]);
+    const [title,topic]=index.get(r);
+    const t=keys.filter(k=>title.has(k));
+    const p=keys.filter(k=>topic.has(k));
+    const hits=[...new Set([...t,...p])];
+    const score=hits.some(k=>weight(k)===priority)
+      ?hits.reduce((n,k)=>n+weight(k)*(title.has(k)?3:2),0):0;
+    const result={r,score,t,p};
+    memo.set(r,result);
+    return result;
+  }
+  sync();
+  input.addEventListener('input',()=>{sync();render();});
+  return {
+    accept(r){return empty||match(r).score>0;},
+    show(rows){
+      out.textContent='';
+      if(empty) return;
+      const top=rows.map(match).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5);
+      if(!top.length){out.textContent='일치하는 세미나가 없습니다. 다른 핵심어를 입력해 보세요.';return;}
+      top.forEach(({r,t,p},i)=>{
+        const btn=document.createElement('button');
+        btn.type='button';
+        btn.className='srq-item';
+        btn.textContent=[`${i+1}. ${r['세미나 제목']||'제목 없음'}`,r['일시'],t.length?'제목 일치: '+t.join(' · '):'',p.length?'주제 일치: '+p.join(' · '):''].filter(Boolean).join('\n');
+        btn.addEventListener('click',()=>openEvent(r));
+        out.appendChild(btn);
+      });
+    },
+    reset(){input.value='';sync();}
+  };
+}
+function setupGeo(render) {
+  const $ = id => document.getElementById(id);
+  const points = {
+    gwanak: [126.952, 37.460],
+    hongneung: [127.047, 37.594],
+    daejeon: [127.363, 36.369]
+  };
+  let selected = 'all';
+
+  function locate(r) {
+    if (String(r['참여 방식'] || '').trim() === '온라인') return 'online';
+    if (r._school === '서울대학교' && String(r['캠퍼스'] || '').includes('관악')) return 'gwanak';
+    if (r._school === 'KAIST') {
+      const b = String(r['건물'] || '').replace(/\s+/g, '');
+      if (/양분순빌딩|E16-1\b/i.test(b)) return 'daejeon';
+      if (b.includes('수펙스경영관')) return 'hongneung';
+    }
+    return 'unknown';
+  }
+
+  const items = ['all', ...Object.keys(points), 'online', 'unknown'].map(id => {
+    const btn = $('geo-' + id);
+    const pin = points[id] && $('pin-' + id);
+    const click = () => { select(id); render(); };
+    btn.addEventListener('click', click);
+    if (pin) {
+      const [lon, lat] = points[id];
+      pin.setAttribute('transform', `translate(${(lon - 124.5) * 50} ${(39 - lat) * 62})`);
+      pin.addEventListener('click', click);
+      pin.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (!e.repeat) click();
+        }
+      });
+    }
+    return { id, btn, pin, name: btn.textContent.trim() };
+  });
+
+  function select(id) {
+    selected = id;
+    for (const item of items) {
+      const pressed = String(item.id === id);
+      item.btn.setAttribute('aria-pressed', pressed);
+      item.pin?.setAttribute('aria-pressed', pressed);
+    }
+  }
+
+  function show(rows) {
+    const counts = Object.fromEntries(items.map(({ id }) => [id, 0]));
+    counts.all = rows.length;
+    for (const r of rows) counts[locate(r)]++;
+    for (const { id, btn, pin, name } of items) {
+      const label = `${name} ${counts[id]}건`;
+      btn.textContent = label;
+      if (pin) {
+        $('label-' + id).textContent = label;
+        pin.setAttribute('aria-label', label);
+      }
+    }
+  }
+
+  select('all');
+  show([]);
+  return {
+    accept: r => selected === 'all' || locate(r) === selected,
+    show,
+    reset: () => select('all')
+  };
+}
+
+// 기존 페이지 연결: const geo = setupGeo(render);
+// render 내부: geo.show(rows); const filtered = rows.filter(geo.accept);
+// 전체 초기화 내부: geo.reset(); 이후 기존 render() 한 번 호출
+
 function main(DATA) {
 const W = ["일","월","화","수","목","금","토"];
 const $ = id => document.getElementById(id);
@@ -479,7 +636,9 @@ const facetLabels = new WeakMap();
 const seminarAI = /(?:^|[^a-z])ai(?![a-z])|인공지능|(?:^|[^a-z])artificial\s+intelligence(?![a-z])/;
 const seminarUnknown = v => /^(?:미공지|명시\s*없음|미정|미확인|불명|정보\s*없음|[-–]|)$/i.test(String(v ?? "").trim());
 
-function seminarFilters(applyFuture = true, uncertain = false) {
+const research = setupResearch(render, showEvent);
+const geo = setupGeo(render);
+function seminarFilters(applyFuture = true, uncertain = false, skipGeo = false) {
   const val = id => $(id)?.value || "";
   const words = val("q").normalize("NFC").toLowerCase().trim().split(/\s+/).filter(Boolean);
   const tests = words.map(w => w === "ai" || w === "인공지능"
@@ -500,7 +659,7 @@ function seminarFilters(applyFuture = true, uncertain = false) {
       if (after && r._time < after || before && r._time > before) return false;
       if (future && Attendance.isPast(r, now)) return false;
     }
-    return tests.every(test => test(r._hay || ""));
+    return research.accept(r) && (skipGeo || geo.accept(r)) && tests.every(test => test(r._hay || ""));
   }
 
   function finishState(r) {
@@ -526,8 +685,8 @@ function seminarFilters(applyFuture = true, uncertain = false) {
   return { facets, common, finishState, mismatch, from, to, after, before, finish };
 }
 
-function filtered(applyFuture = true, uncertain = false) {
-  const f = seminarFilters(applyFuture, uncertain);
+function filtered(applyFuture = true, uncertain = false, skipGeo = false) {
+  const f = seminarFilters(applyFuture, uncertain, skipGeo);
   return DATA.filter(r => f.common(r) && f.mismatch(r) === -1 && f.finishState(r) === 1);
 }
 
@@ -957,6 +1116,7 @@ document.addEventListener("keydown", e => {
 let view = "list";
 const FLABEL = {school:"대학",format:"참여 방식",campus:"캠퍼스",language:"진행 언어",organizer:"주관기관", q:"검색",college:"단과대학",department:"학과",subject:"대표 분야",tag:"관심 태그",kind:"행사 유형",reg:"사전등록",aud:"참석 대상",from:"시작일",to:"종료일",after:"시작 시각부터",before:"시작 시각까지",finish:"당일 종료 시각까지" };
 function clearAll(defaults) {
+  research.reset(); geo.reset();
   for(const id of Object.keys(FLABEL)) $(id).value="";
   $("future").checked=defaults;
   selTopic=selWeek=null;
@@ -984,7 +1144,7 @@ function markFilters() {
   box.hidden = !on.length;
   box.innerHTML = on.length ? `<b>필터 적용 중</b>` + on.map(([k, v]) => `<button type="button" class="fchip" data-fk="${k}" aria-label="${FLABEL[k] || "선택"} 필터 해제: ${esc(v)}">${FLABEL[k] || "선택"}: ${esc(v)} <span aria-hidden="true">✕</span></button>`).join("") + `<button type="button" class="fclear" data-fall>모두 해제</button>` : "";
 }
-function render() { refreshFacets(); syncFilters(); markFilters(); view === "list" ? renderList() : view === "calendar" ? renderCal() : renderTopics(); }
+function render() { refreshFacets(); geo.show(filtered(true,false,true)); research.show(filtered()); syncFilters(); markFilters(); view === "list" ? renderList() : view === "calendar" ? renderCal() : renderTopics(); }
 function setView(v, push) {
   view = ["calendar", "topics"].includes(v) ? v : "list";
   const cal = view === "calendar", top = view === "topics";
