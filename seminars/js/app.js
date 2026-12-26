@@ -196,6 +196,7 @@ function setupGeo(render) {
     if (String(r['참여 방식'] || '').trim() === '온라인') return 'online';
     if (r._school === '서울대학교' && String(r['캠퍼스'] || '').includes('관악')) return 'gwanak';
     if (r._school === 'KAIST') {
+      if (r['캠퍼스'] === '대전') return 'daejeon';
       const b = String(r['건물'] || '').replace(/\s+/g, '');
       if (/양분순빌딩|E16-1\b/i.test(b)) return 'daejeon';
       if (b.includes('수펙스경영관')) return 'hongneung';
