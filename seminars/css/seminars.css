@@ -357,3 +357,42 @@ header.top details.sub > ol > li::marker {
 #geo g[aria-pressed="true"] text{fill:white}
 #geo :focus-visible{outline:3px solid #c15b00;outline-offset:3px}
 @media(max-width:600px){.geo-layout{grid-template-columns:1fr}.geo-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}#geo button{font-size:.9rem;padding:.5rem}}
+
+.vision {
+  margin-block: .5rem 1.5rem;
+  color: inherit;
+  font: inherit;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.vision > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .3em;
+  padding: .25em 0;
+  color: var(--accent);
+  width: fit-content;
+  max-width: 100%;
+  cursor: pointer;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.vision > summary > small {
+  margin-inline-start: .5em;
+  font-size: .78em;
+  font-weight: 400;
+  opacity: .8;
+  white-space: nowrap;
+}
+.vision[open] > summary {
+  margin-block-end: .75rem;
+}
+.vision > p {
+  max-width: 40rem;
+  margin-block: .4rem;
+  font-size: .95em;
+  line-height: 1.75;
+}
+.vision > summary::after { content: "＋"; }
+.vision[open] > summary::after { content: "−"; }
