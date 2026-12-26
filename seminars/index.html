@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}[hidden]{display:none!important}</style>
-<title>서울대와 KAIST 세미나</title>
+<title>전국 대학 세미나</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai">
 <meta name="tdm-reservation" content="1">
@@ -14,7 +14,7 @@
 <body>
 
 <header class="top"><div class="wrap">
-  <h1 id="page-title">서울대와 KAIST 세미나</h1>
+  <h1 id="page-title">전국 대학 세미나</h1>
   <details class="vision" id="vision">
   <summary>서툰 질문에도 또렷한 길을. <small>운영 철학</small></summary>
   <p>‘같은 일을 왜 다르게 기억할까’라는 질문을 따라 뇌과학의 기억 실험과 구술사의 목격자 인터뷰를 나란히 살펴보세요.</p>
@@ -24,12 +24,16 @@
   <p class="sub" id="coverage"></p>
   <p class="sub"><span id="schoolStats" aria-live="polite"></span></p>
   <p class="lab">만든 곳: <a href="https://hcail.snu.ac.kr/" target="_blank" rel="noopener">서울대학교 HCAIL (정형구 교수 연구실)</a></p>
-  <p class="notice">비공식 모음입니다. 일정, 장소와 외부인 참여 가능 여부, 사전 신청 조건은 반드시 원문 공지에서 확인하세요. KAIST 세미나 정보는 시범 제공 중으로 일부 일정이 누락될 수 있습니다.</p>
+  <p class="notice">비공식 모음입니다. 일정, 장소와 외부인 참여 가능 여부, 사전 신청 조건은 반드시 원문 공지에서 확인하세요. 대학별 수록 범위가 다릅니다. 목록에 없는 행사도 아래 공식 게시판에서 찾아보세요.</p>
 
 <!--versions-->
 <details class="sub">
-<summary style="cursor: pointer">버전 v2.7.0 변경 이력</summary>
+<summary style="cursor: pointer">버전 v2.11.0 변경 이력</summary>
 <ol>
+<li data-version="2.11.0"><time datetime="2026-12-27">2026-12-27</time> 버전 v2.11.0 검색 결과 페이지 이동과 상세 위치 복원, 모바일 필터 크기와 키보드 초점 개선</li>
+<li data-version="2.10.0"><time datetime="2026-12-27">2026-12-27</time> 버전 v2.10.0 복수 관심 태그, 검색 범위와 담당교수 필터, 시리즈 탐색과 검증된 초록 연결</li>
+<li data-version="2.9.0"><time datetime="2026-12-27">2026-12-27</time> 버전 v2.9.0 전국 20개 대학 공식 출처 탐색과 6개 대학 일정 13건 추가</li>
+<li data-version="2.8.0"><time datetime="2026-12-27">2026-12-27</time> 버전 v2.8.0 대학과 지역별 탐색, 연구질문 관련 검색어와 취소 행사 제외</li>
 <li data-version="2.7.0"><time datetime="2026-12-27">2026-12-27</time> 버전 v2.7.0 행사 상세 상단에 한국 시간과 장소, 참여 방식, 온라인 등록 조건을 표시하고 초청자 전용 행사를 구분했습니다.</li>
 <li data-version="2.6.1"><time datetime="2026-12-27">2026-12-27</time> 버전 v2.6.1 이번 버전에서는 기억에 관한 질문으로 두 학문을 잇는 예시를 더하고 참여 안내와 개인정보 보호, 오류 정정의 기준을 구체화했습니다.</li>
 <li data-version="2.6.0"><time datetime="2026-12-27">2026-12-27</time> 버전 v2.6.0 KAIST 여섯 단과대학 공식 일정을 추가했습니다.</li>
@@ -57,25 +61,30 @@
     <button class="btn" id="more-filters" type="button" aria-expanded="false" aria-controls="advanced">상세 조건</button>
   </div>
   <div id="advanced" hidden>
+    <label>검색 범위<select id="scope" aria-describedby="scope-note"><option value="">통합 검색</option><option>제목만</option><option>본문만</option><option>제목과 본문</option></select></label>
+    <label>담당교수<select id="professor" aria-describedby="scope-note"><option value="">전체 담당교수</option></select></label>
     <label>시작일<input type="date" id="from"></label>
     <label>종료일<input type="date" id="to"></label>
     <label for="after">시작 시각부터<input id="after" type="time"></label><label for="before">시작 시각까지<input id="before" type="time"></label><label for="finish">당일 종료 시각까지<input id="finish" type="time"></label>
     <label>학과<select id="department"><option value="">전체 학과</option></select></label>
     <label>대표 분야<select id="subject"><option value="">전체 분야</option></select></label>
-    <label for="tag">관심 태그<select id="tag"><option value="">전체 태그</option></select></label>
+    <select id="tag" aria-label="관심 태그" hidden><option value="">전체 태그</option></select>
     <label for="kind">행사 유형<select id="kind"><option value="">전체 유형</option></select></label>
     <label>실제 주관기관<select id="organizer"><option value="">전체 주관기관</option></select></label>
+    <label>지역<select id="region"><option value="">전체 지역</option></select></label>
     <label>캠퍼스<select id="campus"><option value="">모든 캠퍼스</option></select></label>
     <label>참여 방식<select id="format"><option value="">모든 방식</option></select></label>
     <label>진행 언어<select id="language"><option value="">모든 언어</option></select></label>
+    <p id="scope-note" style="grid-column:1/-1">본문은 게시판의 소개와 요약, 연사, 장소, 주관기관, 학과, 단과대학, 담당교수를 검색합니다. 담당교수는 원문에서 확인된 경우에만 표시합니다.</p>
+    <fieldset id="tag-picker" style="grid-column:1/-1;min-width:0;margin:0;padding:6px;border:1px solid var(--line);border-radius:8px"><legend>관심 태그 (여러 개 선택 가능)</legend>
+      <p>선택한 태그 중 하나 이상에 해당하는 일정을 표시합니다. 다시 누르면 해제됩니다.</p>
+    </fieldset>
     <p>한 강연에 여러 관심 태그가 붙을 수 있으며, 제목으로 추정한 유형과 태그는 실제 내용과 다를 수 있습니다.</p>
     <p>한국 시간 기준입니다. 시작 시각은 하한과 상한 사이로, 종료 시각은 당일 상한까지로 설정하며 해당 시각이 미확인인 행사는 시간 조건 충족 여부를 판단할 수 없습니다. 필터 건수는 현재 조건에 따라 달라지며 참석 대상과 신청 여부의 미확인은 참석 불가나 신청 불필요를 뜻하지 않습니다.</p>
   </div>
   <div class="row">
     <select id="school" aria-label="대학">
   <option value="">전체 대학</option>
-  <option value="서울대학교">서울대학교</option>
-  <option value="KAIST">KAIST</option>
 </select>
     <select id="college" aria-label="주관 단과대학"><option value="">모든 단과대학</option></select>
     <select id="reg" aria-label="사전등록"><option value="">사전등록 전체</option></select>
@@ -90,16 +99,33 @@
 
 <main>
 <div class="wrap">
+<details id="uniHub" lang="ko">
+  <summary><span>전국 대학 공식 게시판 탐색</span><span class="uh-total">0개 대학</span></summary>
+  <div class="uh-body">
+    <div class="uh-guide">
+      <p><strong>공식 게시판</strong>은 대학이 운영하는 공지 목록으로, 새 탭에서 열립니다. <strong>등록 일정</strong>은 이 사이트에 등록된 행사만 집계하므로, 일정이 0건이어도 대학 공지가 있을 수 있습니다.</p>
+      <p><strong>외부인 참여 안내</strong> 외부인 참여가 제한될 수 있으니 공지 원문에서 참가 자격과 사전 신청 여부를 확인하세요.</p>
+    </div>
+    <div class="uh-filters" role="search" aria-label="대학 게시판 검색">
+      <label>학교명·별칭·학과 검색<input class="uh-query" type="search" placeholder="예: 서울대, 물리학과" autocomplete="off" aria-controls="uhSchools"></label>
+      <label>권역<select class="uh-region" aria-controls="uhSchools"><option value="">전체 권역</option></select></label>
+      <button class="uh-reset" type="button">초기화</button>
+    </div>
+    <div class="uh-result" role="status" aria-live="polite" aria-atomic="true">검색 결과 0개 대학</div>
+    <ul id="uhSchools" class="uh-list" aria-label="대학별 공식 게시판"></ul>
+  </div>
+</details>
 <details class="srq-panel" id="research">
   <summary>연구질문으로 세미나 추천받기</summary>
   <label for="researchQ">연구질문</label>
   <input id="researchQ" type="text" autocomplete="off" spellcheck="false" maxlength="300" placeholder="연구질문을 입력하세요" aria-describedby="srqHint">
   <p id="srqHint">예시 질문은 ‘AI가 사용자의 신뢰와 의사결정에 어떤 영향을 주는가?’입니다.<br>제목과 주제의 일치도 순으로 최대 5개를 추천합니다. 질문은 저장하거나 전송하지 않습니다.</p>
+  <div id="researchHints"></div>
   <div id="researchResults" class="srq-results" aria-live="polite"></div>
 </details>
 <details id="geo">
   <summary>캠퍼스 지도</summary>
-  <p>마커는 캠퍼스 대표점입니다. 정확한 건물과 호실은 공지를 확인하세요. 건수는 지도 외 필터를 적용한 결과입니다. 지난 행사는 ‘지난 일정 숨기기’를 해제하면 표시됩니다.</p>
+  <p>마커는 관악, 홍릉, 대전의 캠퍼스 대표점입니다. 다른 지역은 상세 조건의 지역 필터를 이용하세요. 정확한 건물과 호실은 공지를 확인하세요. 건수는 지도 외 필터를 적용한 결과입니다. 지난 행사는 ‘지난 일정 숨기기’를 해제하면 표시됩니다.</p>
   <div class="geo-layout">
     <svg viewBox="0 0 360 460" role="group" aria-label="캠퍼스별 일정 선택">
       <defs><rect id="geo-tag" x="-54" y="-28" width="108" height="56" rx="10"/></defs>
@@ -123,7 +149,7 @@
       <button type="button" id="geo-hongneung">서울 홍릉</button>
       <button type="button" id="geo-daejeon">대전</button>
       <button type="button" id="geo-online">온라인</button>
-      <button type="button" id="geo-unknown">미확인</button>
+      <button type="button" id="geo-unknown">지도 미표시</button>
     </div>
   </div>
 </details>

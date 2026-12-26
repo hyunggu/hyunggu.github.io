@@ -52,7 +52,7 @@ summary::-webkit-details-marker { display: none; }
 .title { font-weight: 600; overflow-wrap: anywhere; }
 .meta { color: var(--muted); font-size: 0.85rem; margin-top: 2px; overflow-wrap: anywhere; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.tag { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.tag { font-size: 0.75rem; padding: 2px 8px; background: var(--accent-soft); color: var(--accent); white-space: normal; overflow-wrap: anywhere; max-width: 100%; border-radius: .5rem; }
 .tag.ok { background: transparent; border: 1px solid var(--ok); color: var(--ok); }
 .tag.warn { background: transparent; border: 1px solid var(--warn); color: var(--warn); }
 .tag.no { background: transparent; border: 1px solid var(--no); color: var(--no); }
@@ -409,3 +409,89 @@ header.top details.sub > ol > li::marker {
 .event-brief strong{font-weight:700}@media(max-width:32rem){.event-brief{padding:.8rem}
 .event-brief dl{grid-template-columns:minmax(0,1fr);gap:.15rem}
 .event-brief dt:not(:first-child){margin-top:.6rem}}
+
+#uniHub{--uh-navy:#102a43;--uh-teal:#006e68;--uh-line:#d8e3e9;--uh-muted:#52677a;margin:0 0 1.5rem;border:1px solid var(--uh-line);border-radius:16px;background:#f5f8fa;color:var(--uh-navy);font:1rem/1.6 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;box-shadow:0 3px 12px #102a4309}
+#uniHub *{box-sizing:border-box}
+#uniHub summary{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:.85rem;padding:1.15rem 1.35rem;border-radius:15px;background:var(--uh-navy);color:#fff;cursor:pointer;list-style:none;font-size:1.12rem;font-weight:750;letter-spacing:-.025em}
+#uniHub summary::-webkit-details-marker{display:none}
+#uniHub summary::after{content:'';width:.58rem;height:.58rem;border-right:2px solid #8be1d6;border-bottom:2px solid #8be1d6;transform:translateY(-2px) rotate(45deg)}
+#uniHub[open]>summary,#uniHub .uh-more[open]>summary{border-radius:15px 15px 0 0}
+#uniHub[open]>summary::after,#uniHub .uh-more[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+#uniHub .uh-total{padding:.22rem .72rem;border-radius:99px;background:#c6f4ec;color:#075852;font-size:.86rem;font-weight:700;white-space:nowrap}
+#uniHub .uh-body{padding:1.25rem}
+#uniHub .uh-guide{padding:.9rem 1rem;border-left:4px solid var(--uh-teal);border-radius:0 9px 9px 0;background:#e5f5f2;color:#264b50;font-size:.91rem}
+#uniHub .uh-guide p{margin:0}
+#uniHub .uh-guide p+p{margin-top:.35rem}
+#uniHub .uh-guide strong{color:#005c57}
+#uniHub .uh-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(8rem,24%) auto;align-items:end;gap:.8rem;margin:1.25rem 0 1rem}
+#uniHub label{display:grid;gap:.35rem;min-width:0;font-size:.9rem;font-weight:700}
+#uniHub input,#uniHub select,#uniHub button{min-width:0;min-height:44px;border:1px solid #b6c7d3;border-radius:8px;background:#fff;color:var(--uh-navy);font:inherit}
+#uniHub input,#uniHub select{width:100%;padding:.55rem .75rem;font-size:1rem;font-weight:400}
+#uniHub input::placeholder{color:#697d8e}
+#uniHub button{padding:.55rem 1rem;font-size:.9rem;font-weight:700;cursor:pointer}
+#uniHub .uh-reset:hover{background:#e8eff4}
+#uniHub .uh-result{margin-bottom:.75rem;color:var(--uh-teal);font-size:.94rem;font-weight:750}
+#uniHub ul{margin:0;padding:0;list-style:none}
+#uniHub .uh-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,20rem),1fr));gap:1rem}
+#uniHub .uh-card{display:flex;flex-direction:column;min-width:0;padding:1.05rem;border:1px solid var(--uh-line);border-radius:12px;background:#fff}
+#uniHub .uh-head,#uniHub .uh-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem}
+#uniHub h2{margin:0;color:var(--uh-navy);font-size:1.08rem;line-height:1.45;letter-spacing:-.025em}
+#uniHub .uh-tag{padding:.15rem .6rem;border-radius:6px;background:#edf2f7;color:#435d74;font-size:.8rem;font-weight:650}
+#uniHub .uh-links{display:flex;align-items:flex-start;flex-wrap:wrap;gap:.45rem;margin:.9rem 0 1rem}
+#uniHub .uh-links li{max-width:100%}
+#uniHub .uh-links a{display:inline-block;max-width:100%;padding:.43rem .65rem;border:1px solid #c7e6e1;border-radius:7px;background:#f0faf8;color:#00635e;font-size:.9rem;font-weight:600;text-decoration:none}
+#uniHub .uh-links a::after{content:' ↗';font-size:.85em}
+#uniHub .uh-links a:hover{background:#d9f3ee;text-decoration:underline;text-underline-offset:3px}
+#uniHub .uh-foot{margin-top:auto;padding-top:.8rem;border-top:1px solid #e5ebf0}
+#uniHub .uh-foot span,#uniHub .uh-muted{color:var(--uh-muted);font-size:.87rem}
+#uniHub .uh-foot button{min-height:40px;padding:.45rem .8rem;border-color:var(--uh-teal);background:var(--uh-teal);color:#fff;font-size:.86rem}
+#uniHub .uh-foot button:hover{background:#005651}
+#uniHub :focus-visible{outline:3px solid #1768c1;outline-offset:3px}
+#uniHub summary:focus-visible{outline-color:#83f0dc;outline-offset:-5px}
+@media(max-width:640px){#uniHub summary{gap:.6rem;padding:1rem;font-size:1rem}#uniHub .uh-total{padding:.18rem .5rem;font-size:.8rem}#uniHub .uh-body{padding:.85rem}#uniHub .uh-guide{padding:.8rem;font-size:.87rem}#uniHub .uh-filters{grid-template-columns:minmax(0,1fr) auto;gap:.7rem;margin:1rem 0}#uniHub .uh-filters label:first-child{grid-column:1/-1}#uniHub .uh-list{grid-template-columns:1fr;gap:.75rem}#uniHub .uh-card{padding:.95rem}#uniHub .uh-links a{padding:.55rem .7rem}#uniHub .uh-foot button{min-height:44px}}
+
+#uniHub .uh-more{margin:.9rem 0 1rem}
+#uniHub .uh-more>summary{border-radius:8px;background:#e7f5f3;color:#005c57;font-size:.95rem;padding:.6rem .8rem}
+#uniHub .uh-more>summary::after{border-color:#006e68}
+#uniHub .uh-more>summary:focus-visible{outline-color:#1768c1}
+body:has(#uniHub[open]) .bar{position:static}
+
+#advanced :is(select, input[type="date"], input[type="time"], button[aria-pressed]) {
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px !important;
+  font-size: max(16px, 1rem);
+}
+
+#advanced :is(select, input[type="date"], input[type="time"], button[aria-pressed]):focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+
+#advanced select option:checked {
+  font-weight: 700;
+}
+
+#advanced button[aria-pressed="true"] {
+  font-weight: 700;
+  text-decoration-line: underline;
+  text-decoration-thickness: 0.125em;
+  text-underline-offset: 0.2em;
+}
+
+@media (forced-colors: active) {
+  #advanced :is(select, input[type="date"], input[type="time"], button[aria-pressed]) {
+    forced-color-adjust: auto;
+    border: 1px solid currentColor;
+  }
+
+  #advanced :is(select, input[type="date"], input[type="time"], button[aria-pressed]):focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 3px;
+  }
+
+  #advanced button[aria-pressed="true"] {
+    border: 3px double ButtonText;
+    text-decoration-line: underline;
+  }
+}

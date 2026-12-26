@@ -187,3 +187,181 @@ if (online) venue.push(online);
   return {inviteOnly,eventBrief,restrictedVenue,isPast,fields,guide,duration,clock,related,canSave,calendar};
 })();
 if (typeof module!=="undefined") module.exports=Attendance;
+
+// 공개 전문을 직접 확인한 원문만 연결한다.
+const REVIEWED_ABSTRACTS = [
+  {
+    "id": "2485a09a-edca-50c4-b7e5-4e5a9a210791",
+    "url": "https://physics.ewha.ac.kr/physics/board/seminar-coloquium.do?mode=view&articleNo=809635&article.offset=0&articleLimit=10",
+    "checked": "2026-12-27 01:46",
+    "title": "Interplay of Electronic, Magnetic, and Lattice Degrees of Freedom in MT6X6 Kagome Materials",
+    "start": "2027-01-20 15:00",
+    "publicFullText": true
+  },
+  {
+    "id": "55c941b3-cda6-5ed5-b681-fdb1f74a5ea3",
+    "url": "https://myr.ewha.ac.kr/pharmind/board/academic-event.do?articleNo=804807&mode=view",
+    "checked": "2026-12-27 01:46",
+    "title": "The Role of Biomarkers in Advancing Early-Phase Clinical Development in CLL",
+    "start": "2027-01-12 10:00",
+    "publicFullText": true
+  }
+];
+function publicAbstractLink(row, reviewed, escapeHTML) {
+  if (!row || !Array.isArray(reviewed) || typeof escapeHTML !== "function") return "";
+
+  const { id, 상세URL: url, "마지막 확인": checked, "세미나 제목": title, 일시: start, "참석 대상": audience } = row;
+  const filled = s => typeof s === "string" && s.trim() !== "";
+
+  if (row._uncertain || Attendance.inviteOnly(row) || /비공개|로그인필수|접근제한/.test(String(row["참가 자격"]||"").replace(/\s/g,"")) ||
+      (!filled(id) && !Number.isFinite(id)) ||
+      ![url, checked, title, start, audience].every(filled) ||
+      row["확인 결과"] !== "확인 성공" || row["행사 상태"] !== "정상" ||
+      /초청|초대|비공개|전용|한정|관계자만|회원만|로그인필수|접근제한(?!없)/.test(audience.replace(/\s/g, ""))) return "";
+
+  const m = /^https:\/\/(?:physics\.ewha\.ac\.kr\/physics\/board\/seminar-coloquium|myr\.ewha\.ac\.kr\/pharmind\/board\/academic-event)\.do\?(.+)$/.exec(url);
+  if (!m) return "";
+
+  const keys = new Set();
+  for (const pair of m[1].split("&")) {
+    if (!/^(?:mode=view|(?:articleNo|article\.offset|articleLimit)=\d+)$/.test(pair)) return "";
+    const key = pair.split("=")[0];
+    if (keys.has(key)) return "";
+    keys.add(key);
+  }
+  if (!keys.has("mode") || !keys.has("articleNo")) return "";
+
+  if (!reviewed.some(r => r?.id === id && r.url === url &&
+      r.checked === checked && r.title === title && r.start === start &&
+      r.publicFullText === true)) return "";
+
+  return `<div class="actions"><a class="abstract-link" href="${escapeHTML(url)}#cms-content" target="_blank" rel="noopener noreferrer">초록 전문 보기 ↗</a></div>`;
+}
+
+Attendance.abstractLink = (row, esc) => publicAbstractLink(row, REVIEWED_ABSTRACTS, esc);
+
+const APPROVED_SERIES = [
+  {
+    "name": "GIST-LFANT in Gwangju",
+    "url": "https://mse1.gist.ac.kr/prog/bbsArticle/BBSMSTR_000000012431/view.do?nttId=B000000106493Up0dR1c",
+    "weekday": "",
+    "items": [
+      {
+        "id": "cfc96d71-3212-5709-8e51-a8a892aba656",
+        "title": "GIST-LFANT in Gwangju — Background 1",
+        "start": "2027-01-06 13:30",
+        "checked": "2026-12-27 01:46",
+        "label": "Background 1"
+      },
+      {
+        "id": "5f29a5ba-1e5b-5679-b379-8245da4de885",
+        "title": "GIST-LFANT in Gwangju — Background 2",
+        "start": "2027-01-06 15:00",
+        "checked": "2026-12-27 01:46",
+        "label": "Background 2"
+      },
+      {
+        "id": "5dfad5d5-d754-5a55-b7bc-0d12743614d4",
+        "title": "GIST-LFANT in Gwangju — Background 3",
+        "start": "2027-01-07 10:30",
+        "checked": "2026-12-27 01:46",
+        "label": "Background 3"
+      },
+      {
+        "id": "21ad277f-6df5-5c80-bdcd-f78a07f3b754",
+        "title": "GIST-LFANT in Gwangju — Aubert 1",
+        "start": "2027-01-07 14:00",
+        "checked": "2026-12-27 01:46",
+        "label": "Aubert 1"
+      },
+      {
+        "id": "7d076806-ffab-5896-a827-0897f9ff3280",
+        "title": "GIST-LFANT in Gwangju — Aubert 2",
+        "start": "2027-01-08 10:30",
+        "checked": "2026-12-27 01:46",
+        "label": "Aubert 2"
+      },
+      {
+        "id": "94f1a744-2bd8-5262-a8ad-6b3e68211fbd",
+        "title": "GIST-LFANT in Gwangju — Aubert 3",
+        "start": "2027-01-08 14:00",
+        "checked": "2026-12-27 01:46",
+        "label": "Aubert 3"
+      }
+    ]
+  },
+  {
+    "name": "세계는 어떻게 연결되는가",
+    "url": "https://www.snu.ac.kr/snunow/events?md=v&bbsidx=181301",
+    "weekday": "",
+    "items": [
+      {
+        "id": "0796d6b1-19ec-512a-b94a-67a6ba9e118b",
+        "title": "비교는 연대로 나아갈 수 있을까: 동아시아 비교문학 속 난민・이주민, 여성・퀴어, 비인간들",
+        "start": "2027-01-07 16:00",
+        "checked": "2026-12-25 21:25",
+        "label": "(1)"
+      },
+      {
+        "id": "edb5cc3c-5eb5-54e3-9ec8-c601b947e8f8",
+        "title": "한국영화와 세계: ‘뉴 코리안 시네마’의 발견과 미국 내 아시아영화 연구의 탄생",
+        "start": "2027-01-08 14:00",
+        "checked": "2026-12-25 21:25",
+        "label": "(2)"
+      },
+      {
+        "id": "d9e35dba-bea0-57da-915c-8b53a17b0a6a",
+        "title": "에코테크닉스의 세계: 창조된 몸들, 도래하는 몸들",
+        "start": "2027-01-15 16:00",
+        "checked": "2026-12-25 21:25",
+        "label": "(3)"
+      }
+    ]
+  }
+];
+function seriesHTML(row, rows, approved, esc) {
+  if (!row || !Array.isArray(rows) || !Array.isArray(approved)) return "";
+
+  const series = approved.filter(s =>
+    Array.isArray(s?.items) && s.items.some(a => a?.id === row.id)
+  );
+  if (series.length !== 1) return "";
+
+  const [{ name, url, weekday, items }] = series;
+  if (!name || !url) return "";
+
+  const valid = (r, a) => r && r.id === a.id &&
+    r["세미나 제목"] === a.title && r["일시"] === a.start &&
+    r["상세URL"] === url && r["마지막 확인"] === a.checked &&
+    r["확인 결과"] === "확인 성공" && r["행사 상태"] === "정상" &&
+    !r._uncertain && !Attendance.inviteOnly(r) && rows[r._i]?.id === r.id && Number.isSafeInteger(r._i) && r._i >= 0;
+
+  const list = [];
+  for (const a of items) {
+    if (!a || a.id == null || a.id === "" || !a.title || !a.start || !a.checked) return "";
+    const found = rows.filter(r => r?.id === a.id);
+    const r = found[0];
+    if (found.length !== 1 || !valid(r, a) || list.includes(r) ||
+        rows.some(x => x && x !== r && x._i === r._i)) return "";
+    list.push(r);
+  }
+
+  const p = items.findIndex(a => a.id === row.id);
+  if (!valid(row, items[p]) || row._i !== list[p]._i) return "";
+
+  const known = s => typeof s === "string" && s.trim() && s.trim() !== "미정" ? s : "";
+  const text = (...parts) => esc(parts.filter(Boolean).join(" · "));
+  const button = (i, dir = "") => {
+    const a = items[i];
+    if (!a) return "";
+    const state = i === p ? ' aria-current="true" disabled' : "";
+    return `<button type="button" data-i="${esc(String(list[i]?._i ?? row._i))}"${state}>` +
+      `<time>${a ? esc(a.start) : ""}</time>` +
+      `<span>${text(dir, i === p ? "현재 회차" : "", a.title.includes(known(a.label)) ? "" : known(a.label), a.title)}</span></button>`;
+  };
+
+  return `<section class="related series"><h3>시리즈 전체 회차 · ${text(name, known(weekday))}</h3>` +
+    `<div role="group" aria-label="회차 이동">${button(p - 1, "이전 회차")}${button(p + 1, "다음 회차")}</div>` +
+    `<ul style="list-style:none;padding:0">${items.map((_, i) => `<li>${button(i)}</li>`).join("")}</ul></section>`;
+}
+Attendance.series = (row, rows, esc) => seriesHTML(row, rows, APPROVED_SERIES, esc);

@@ -55,6 +55,133 @@ function explicitKind(title) {
   if (/세미나|\bseminars?\b/i.test(s)) return '세미나';
   return '유형 미확인';
 }
+// 공식 공지의 담당교수 항목만 사용합니다.
+const PROFESSOR_EVIDENCE = {
+  "5aaf966c-e8a9-56a9-8851-b143f50e6826": {
+    "name": "변순식",
+    "date": "2026-12-29 16:00",
+    "url": "https://www.math.snu.ac.kr/bbs/board.php?bo_table=Math_Seminar&wr_id=48372",
+    "checked": "2026-12-25 21:25"
+  },
+  "b7fd8fde-9252-5f41-b9ad-2a262f836084": {
+    "name": "김도형",
+    "date": "2026-12-29 16:30",
+    "url": "https://www.math.snu.ac.kr/bbs/board.php?bo_table=Math_Seminar&wr_id=48558",
+    "checked": "2026-12-25 21:25"
+  },
+  "6419e2d1-fe39-5cd2-94a4-43136f476bf5": {
+    "name": "이다빈",
+    "date": "2027-01-08 10:30",
+    "url": "https://www.math.snu.ac.kr/bbs/board.php?bo_table=Math_Seminar&wr_id=48554",
+    "checked": "2026-12-25 21:25"
+  },
+  "2157fc5b-2446-5e51-b926-4bf98f14e077": {
+    "name": "하승열",
+    "date": "2027-01-22 09:30",
+    "url": "https://www.math.snu.ac.kr/bbs/board.php?bo_table=Math_Seminar&wr_id=48538",
+    "checked": "2026-12-25 21:25"
+  },
+  "e6afb921-7ec9-5f66-b732-da4b56e52dc9": {
+    "name": "유필상",
+    "date": "2027-02-15 10:00",
+    "url": "https://www.math.snu.ac.kr/bbs/board.php?bo_table=Math_Seminar&wr_id=48200",
+    "checked": "2026-12-25 21:25"
+  },
+  "6d19aa65-e030-5abd-9c67-a75bbe71ada8": {
+    "name": "유필상",
+    "date": "2027-02-15 14:00",
+    "url": "https://www.math.snu.ac.kr/bbs/board.php?bo_table=Math_Seminar&wr_id=48201",
+    "checked": "2026-12-25 21:25"
+  },
+  "c44740ef-5e8d-5d30-b8e7-0c83f517e239": {
+    "name": "유필상",
+    "date": "2027-02-17 10:00",
+    "url": "https://www.math.snu.ac.kr/bbs/board.php?bo_table=Math_Seminar&wr_id=48202",
+    "checked": "2026-12-25 21:25"
+  }
+};
+function searchContent(scope, title, body, all) {
+  const text = scope === "title" ? title :
+    scope === "body" ? body :
+    scope === "both" ? `${title ?? ""} ${body ?? ""}` : all;
+  return String(text ?? "").normalize("NFC").toLowerCase().normalize("NFC");
+}
+
+function verifiedProfessor(evidence, urls, date) {
+  const unknown = "미확인";
+  if (!evidence || typeof evidence !== "object" || Array.isArray(evidence)) return unknown;
+  if (!Array.isArray(urls) || typeof date !== "string" || !date.trim()) return unknown;
+  if (!Object.hasOwn(evidence, "url") || !Object.hasOwn(evidence, "name") ||
+      !Object.hasOwn(evidence, "date")) return unknown;
+  const { url, name } = evidence;
+  if (evidence.date !== date || typeof url !== "string" || !urls.includes(url)) return unknown;
+  if (!/^https:\/\/[^/\\?#\s][^\\\s]*$/i.test(url)) return unknown;
+  try {
+    const source = new URL(url);
+    if (source.protocol !== "https:" || source.username || source.password) return unknown;
+  } catch {
+    return unknown;
+  }
+  if (typeof name !== "string") return unknown;
+  const value = name.trim().normalize("NFC");
+  return /^(?:[가-힣]{2,}|[A-Za-z]+(?:[ '’-][A-Za-z]+)*)$/u.test(value) ? value : unknown;
+}
+
+function makeTagPicker(select, box, commit) {
+  const selected = new Set(), buttons = new Map();
+  select.hidden = true;
+
+  function render() {
+    select.value = selected.values().next().value ?? "";
+    for (const [name, { button, mark }] of buttons) {
+      const on = selected.has(name);
+      button.setAttribute("aria-pressed", String(on));
+      button.style.backgroundColor = on ? "var(--accent-soft)" : "";
+      button.style.borderColor = on ? "var(--accent)" : "";
+      mark.data = on ? "✓ " : "";
+    }
+  }
+
+  function restore(names) {
+    selected.clear();
+    for (const name of names) if (buttons.has(name)) selected.add(name);
+    render();
+  }
+
+  for (const option of select.options) {
+    const name = option.value;
+    if (!name || buttons.has(name)) continue;
+    const button = document.createElement("button");
+    const mark = document.createTextNode(""), count = document.createTextNode("");
+    button.type = "button";
+    button.className = "btn";
+    button.dataset.tagName = name;
+    button.style.cssText = "margin:3px;min-height:40px";
+    button.append(mark, option.label || name, count);
+    button.addEventListener("click", () => {
+      if (!selected.delete(name)) selected.add(name);
+      render();
+      commit();
+    });
+    buttons.set(name, { button, mark, count });
+    box.append(button);
+  }
+
+  select.addEventListener("input", () => restore([select.value]));
+  restore([select.value]);
+
+  return {
+    values: () => [...selected],
+    restore,
+    reset: () => restore([]),
+    remove(name) { selected.delete(name); render(); },
+    sync(counts) {
+      for (const [name, { count }] of buttons)
+        count.data = ` (${counts.get(name) ?? 0})`;
+    },
+    isMismatch: rowTags => selected.size > 0 && !rowTags.some(t => selected.has(t))
+  };
+}
 function initTags(select,rows){
   const tags=new Set(rows.flatMap(r=>r._tags||[]));
   select.options.length=1;
@@ -66,41 +193,164 @@ function differs(v,wanted){
 function tally(counts,v){
   for(const x of (Array.isArray(v)?v:[v])) counts.set(x,(counts.get(x)||0)+1);
 }
-function university(r) {
-  const name = String(r["대학"] ?? '').trim();
-  if (name) return name;
-  try {
-    const u = new URL(r["상세URL"], 'https://www.snu.ac.kr/');
-    const host = u.hostname.toLowerCase().replace(/\.$/, '');
-    if (['http:', 'https:'].includes(u.protocol) &&
-        (host === 'kaist.ac.kr' || host.endsWith('.kaist.ac.kr'))) {
-      return 'KAIST';
+const SCHOOLS = [{"name": "서울대학교", "code": "snu", "domains": ["snu.ac.kr"], "aliases": ["서울대", "SNU", "Seoul National University"], "region": "서울", "publish": true, "legacyIds": ["4bb306b5-b0f5-5e9c-b3fa-ec417874e152", "a4d9f7a0-e11f-5f6e-9b74-011d0d6b6cd8"], "boards": [{"label": "SNU 캘린더", "url": "https://www.snu.ac.kr/snunow/events"}, {"label": "수리과학부", "url": "https://www.math.snu.ac.kr/bbs/board.php?bo_table=Math_Seminar"}, {"label": "화학부", "url": "https://chem.snu.ac.kr/community/seminar"}, {"label": "산업공학과 BK21 교육연구단", "url": "https://iebk21.snu.ac.kr/bbs/board.php?bo_table=sub4_2"}, {"label": "경제학부", "url": "https://econ.snu.ac.kr/research/seminars/semester-view"}, {"label": "재료공학부", "url": "https://mse.snu.ac.kr/snumse-main/notice/seminar-colloquium/"}, {"label": "기계공학부", "url": "https://me.snu.ac.kr/%EC%84%B8%EB%AF%B8%EB%82%98-%EB%B0%8F-%ED%96%89%EC%82%AC/"}, {"label": "인문대학", "url": "https://humanities.snu.ac.kr/community/department"}, {"label": "보건대학원", "url": "https://health.snu.ac.kr/%EC%84%B8%EB%AF%B8%EB%82%98%EC%A0%95%EB%B3%B4/"}, {"label": "법과대학", "url": "https://law.snu.ac.kr/bbs/board.php?bo_table=academic_event"}, {"label": "환경대학원", "url": "https://gses.snu.ac.kr/news/notice/seminars"}, {"label": "산업공학과", "url": "https://ie.snu.ac.kr/notice/"}, {"label": "통계학과", "url": "https://stat.snu.ac.kr"}, {"label": "화학생물공학부", "url": "https://cbe.snu.ac.kr/cbe/bbs/BMSR00061/list.do?menuNo=300048"}, {"label": "국제대학원", "url": "https://gsis.snu.ac.kr/upcoming-events/"}, {"label": "물리천문학부(콜로퀴움)", "url": "https://physics.snu.ac.kr/boards/colloquium"}, {"label": "약학대학", "url": "https://snupharm.snu.ac.kr/%ED%95%99%EC%88%A0%ED%96%89%EC%82%AC-%EC%84%B8%EB%AF%B8%EB%82%98-%EC%95%88%EB%82%B4-%EB%B0%8F-%EC%8B%A0%EC%B2%AD/"}, {"label": "사회복지학과", "url": "https://socialwelfare.snu.ac.kr/78"}, {"label": "간호과학연구소", "url": "https://rins.snu.ac.kr/board/notice"}, {"label": "공학전문대학원", "url": "https://gsep.snu.ac.kr"}, {"label": "간호대학 BK21 교육연구단", "url": "https://nursingbk.snu.ac.kr/community/notice"}, {"label": "지리학과", "url": "https://geog.snu.ac.kr/bbs/board.php?tbl=bbs62"}, {"label": "사회학과", "url": "https://sociology.snu.ac.kr/category/colloquium/"}, {"label": "항공우주공학과", "url": "https://aerospace.snu.ac.kr/board/seminars"}, {"label": "의과대학", "url": "https://medicine.snu.ac.kr/fnt/bbm/sbbs/selectBbsSmpleList.do?bbsId=BBSMSTR_000000000010"}, {"label": "데이터사이언스대학원", "url": "https://gsds.snu.ac.kr/news/news-seminar/"}, {"label": "음악대학", "url": "https://music.snu.ac.kr/event_in"}, {"label": "수의과대학", "url": "https://vet.snu.ac.kr/category/board-230-GN-o7dwVJOX-20231110160750/"}, {"label": "컴퓨터공학부", "url": "https://cse.snu.ac.kr/ko/community/seminar"}, {"label": "의학연구원", "url": "https://snumrc.snu.ac.kr/activity/seminars"}]}, {"name": "KAIST", "code": "kaist", "domains": ["kaist.ac.kr"], "aliases": ["한국과학기술원", "카이스트", "Korea Advanced Institute of Science and Technology"], "region": "대전", "publish": true, "boards": [{"label": "바이오및뇌공학과", "url": "https://bioeng.kaist.ac.kr/news-announcements/announcements/seminars-events/"}, {"label": "경영대학", "url": "https://www.business.kaist.ac.kr/_prog/seminar/index.php?func_dvs_cd=seminar&menu_dvs_cd=050202&mon=12&site_dvs_cd=kr&year=2026"}, {"label": "물리학과", "url": "https://physics.kaist.ac.kr/p_news_event3"}, {"label": "수리과학과", "url": "https://mathsci.kaist.ac.kr/schedules/seminar/?key_event=00"}, {"label": "뇌인지과학과", "url": "https://bcs.kaist.ac.kr/sub0602"}, {"label": "공학생물학대학원", "url": "https://eb.kaist.ac.kr/bbs/board.php?bo_table=sub7_3"}, {"label": "AI대학", "url": "https://aicollege.kaist.ac.kr/notice"}, {"label": "과학기술정책대학원", "url": "https://stp.kaist.ac.kr/events"}, {"label": "전기및전자공학부", "url": "https://ee.kaist.ac.kr/seminar/"}, {"label": "기계공학과", "url": "https://me.kaist.ac.kr/news/news_030100.html"}, {"label": "전산학부", "url": "https://cs.kaist.ac.kr/bbs/events/seminars"}, {"label": "기술경영학부", "url": "https://btm.kaist.ac.kr/doc/ko/selectDocList.do?menuSeq=3007&bbsSeq=123"}, {"label": "생명과학과", "url": "https://bio.kaist.ac.kr/doc/ko/selectDocList.do?menuSeq=3364&bbsSeq=115"}]}, {"name": "부산대학교", "code": "pnu", "domains": ["pusan.ac.kr"], "aliases": ["부산대", "PNU", "Pusan National University"], "region": "부산", "publish": false, "boards": [{"label": "수학과", "url": "https://math.pusan.ac.kr/math/11256/subview.do"}, {"label": "물리학과", "url": "https://phys.pusan.ac.kr/phys/12919/subview.do"}, {"label": "산업공학과", "url": "https://ie.pusan.ac.kr/ie/5851/subview.do"}, {"label": "생명과학과", "url": "https://biology.pusan.ac.kr/biology/5546/subview.do"}, {"label": "재료공학부", "url": "https://his.pusan.ac.kr/mse/38588/subview.do"}, {"label": "간호과학연구소", "url": "https://rins.pusan.ac.kr/rins/35714/subview.do"}, {"label": "혈관성질환유전자세포치료연구센터", "url": "https://mrc.pusan.ac.kr/mrc/40730/subview.do"}, {"label": "스마트 해양도시 인프라 교육연구단", "url": "https://his.pusan.ac.kr/i-soc/58069/subview.do"}, {"label": "SCSC 강연 및 세미나", "url": "https://scsc.pusan.ac.kr/scsc/72112/subview.do"}, {"label": "혁신융합형 물리인재 교육연구단", "url": "https://his.pusan.ac.kr/bk4-physics/58361/subview.do"}]}, {"code": "yonsei", "name": "연세대학교", "region": "서울", "aliases": ["연세대", "yonsei"], "domains": ["yonsei.ac.kr"], "publish": false, "boards": [{"label": "첨단컴퓨팅학부", "url": "https://cs.yonsei.ac.kr/csai/board/eventBoard.do"}]}, {"code": "korea", "name": "고려대학교", "region": "서울", "aliases": ["고려대", "Korea University"], "domains": ["korea.ac.kr"], "publish": true, "boards": [{"label": "수학과", "url": "https://math.korea.ac.kr/math/events/lectures-seminars.do"}, {"label": "경제학과", "url": "https://econ2.korea.ac.kr/econ/seminar/notice.do"}, {"label": "정보대학", "url": "https://info.korea.ac.kr/info/board/news.do"}]}, {"code": "postech", "name": "POSTECH", "region": "경북", "aliases": ["포스텍", "포항공대", "포항공과대학교"], "domains": ["postech.ac.kr"], "publish": true, "boards": [{"label": "수학과", "url": "https://math.postech.ac.kr/bbs/board.php?bo_table=m07_01"}]}, {"code": "skku", "name": "성균관대학교", "region": "서울·경기", "aliases": ["성균관대", "SKKU"], "domains": ["skku.edu"], "publish": true, "boards": [{"label": "양자정보공학", "url": "https://semi.skku.edu/qie/notice.do"}, {"label": "수학과", "url": "https://skb.skku.edu/math/community/seminar.do"}, {"label": "물리학과", "url": "https://physics.skku.edu/physics/notice/notice.do"}]}, {"code": "unist", "name": "UNIST", "region": "울산", "aliases": ["울산과학기술원", "유니스트"], "domains": ["unist.ac.kr"], "publish": false, "boards": [{"label": "에너지화학공학과", "url": "https://eche.unist.ac.kr/eche/community/seminar.do"}, {"label": "산업공학과", "url": "https://ie.unist.ac.kr/ie/community/seminar.do"}, {"label": "기계공학과", "url": "https://me.unist.ac.kr/me/community/data.do"}, {"label": "화학과", "url": "https://chemistry.unist.ac.kr/chemistry/community/seminar.do?article.offset=0&articleLimit=10&mode=list"}, {"label": "연구지원본부", "url": "https://ucrf.unist.ac.kr/kor/participation-space/seminar/"}]}, {"code": "hanyang", "name": "한양대학교", "region": "서울·경기", "aliases": ["한양대", "Hanyang"], "domains": ["hanyang.ac.kr"], "publish": true, "boards": [{"label": "한양양자연구원", "url": "https://iqq.hanyang.ac.kr/%EC%84%B8%EB%AF%B8%EB%82%98-%EB%B0%8F-%EC%9B%8C%ED%81%AC%EC%88%8D"}]}, {"code": "gist", "name": "GIST", "region": "광주", "aliases": ["광주과학기술원", "지스트"], "domains": ["gist.ac.kr"], "publish": true, "boards": [{"label": "인공지능 분야 세미나", "url": "https://ai.gist.ac.kr/prog/bbsArticle/BBSMSTR_000000011745/list.do"}, {"label": "수리과학과", "url": "https://mse1.gist.ac.kr/math/index.do"}]}, {"code": "knu", "name": "경북대학교", "region": "대구·경북", "aliases": ["경북대", "Kyungpook"], "domains": ["knu.ac.kr"], "publish": false, "boards": [{"label": "컴퓨터학부", "url": "https://cse.knu.ac.kr/bbs/board.php?bo_table=sub6_4"}]}, {"code": "jnu", "name": "전남대학교", "region": "광주·전남", "aliases": ["전남대", "Chonnam"], "domains": ["jnu.ac.kr"], "publish": false, "boards": [{"label": "행사일정", "url": "https://events.jnu.ac.kr/Search.aspx"}]}, {"code": "ewha", "name": "이화여자대학교", "region": "서울", "aliases": ["이화여대", "이대", "Ewha"], "domains": ["ewha.ac.kr"], "publish": true, "boards": [{"label": "물리학과", "url": "https://physics.ewha.ac.kr/physics/board/seminar-coloquium.do"}, {"label": "수학과", "url": "https://myr.ewha.ac.kr/math/board/seminar.do"}, {"label": "대학원 약학과", "url": "https://myr.ewha.ac.kr/pharmind/board/academic-event.do"}]}, {"code": "dgist", "name": "DGIST", "region": "대구", "aliases": ["대구경북과학기술원", "디지스트"], "domains": ["dgist.ac.kr"], "publish": false, "boards": [{"label": "Kwon 연구실 학술 발표", "url": "https://line.dgist.ac.kr/index.php/conferences-talks/"}]}, {"code": "sogang", "name": "서강대학교", "region": "서울", "aliases": ["서강대", "Sogang"], "domains": ["sogang.ac.kr"], "publish": false, "boards": [{"label": "전자공학과", "url": "https://ee.sogang.ac.kr/kor/community/notice02.php"}]}, {"code": "cnu", "name": "충남대학교", "region": "대전", "aliases": ["충남대", "Chungnam"], "domains": ["cnu.ac.kr"], "publish": false, "boards": [{"label": "비교과 프로그램", "url": "https://with.cnu.ac.kr/non/index.do"}]}, {"code": "kangwon", "name": "강원대학교", "region": "강원", "aliases": ["강원대", "Kangwon"], "domains": ["kangwon.ac.kr"], "publish": false, "boards": [{"label": "수리과학연구소", "url": "https://krims.kangwon.ac.kr/krims/seminar.do"}, {"label": "반도체물리학과", "url": "https://scphys.kangwon.ac.kr/physics/community/seminar.do"}, {"label": "행사안내", "url": "https://www.kangwon.ac.kr/ko/bbs/715/list.do"}]}, {"code": "jejunu", "name": "제주대학교", "region": "제주", "aliases": ["제주대", "Jeju"], "domains": ["jejunu.ac.kr"], "publish": false, "boards": [{"label": "이삭플랫폼 학술행사 공지", "url": "https://esac.jejunu.ac.kr/info/notice"}]}, {"code": "chungbuk", "name": "충북대학교", "region": "충북", "aliases": ["충북대", "Chungbuk"], "domains": ["chungbuk.ac.kr"], "publish": false, "boards": [{"label": "물리교육과", "url": "https://edu.chungbuk.ac.kr/phyedu/selectBbsNttList.do?bbsNo=67&key=351"}]}, {"code": "jbnu", "name": "전북대학교", "region": "전북", "aliases": ["전북대", "Jeonbuk"], "domains": ["jbnu.ac.kr"], "publish": false, "boards": [{"label": "특강과 세미나", "url": "https://www.jbnu.ac.kr/mobile/notice/sub4.do"}]}];
+function resolveSchool(row, config) {
+  const name = String(row['대학'] ?? '').trim().toLowerCase();
+  if (name) {
+    const hits = config.filter(s => [s.name, ...s.aliases].some(x => x.toLowerCase() === name));
+    return hits.length === 1 ? hits[0].name : '미확인';
+  }
+  const hosts = [];
+  for (const url of String(row['상세URL'] ?? '').split(/[\s|]+/)) {
+    const m = url.match(/^(?:(?:https?:)?\/\/)?((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})\.?(?::([0-9]{1,5}))?(?=[/?#]|$)/i);
+    if (m && Number(m[2] || 0) <= 65535) hosts.push(m[1].toLowerCase());
+  }
+  const hits = config.filter(s => s.domains.some(d => hosts.some(h => h === d || h.endsWith('.' + d))));
+  return hits.length === 1 ? hits[0].name : '미확인';
+}
+
+function schoolOptions(config) {
+  return [...config.map(s => s.name), '미확인'];
+}
+
+
+let activeSchools=[];
+function buildUniversityHub(schools) {
+    const hub = document.getElementById('uniHub');
+    if (!hub || !Array.isArray(schools)) return;
+    const $ = selector => hub.querySelector(selector);
+    const query = $('.uh-query');
+    const region = $('.uh-region');
+    const result = $('.uh-result');
+    const list = $('.uh-list');
+    const make = (tag, cls, text) => {
+      const el = document.createElement(tag);
+      if (cls) el.className = cls;
+      if (text != null) el.textContent = text;
+      return el;
+    };
+    const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase();
+    const compare = new Intl.Collator('ko').compare;
+    const data = schools.filter(s => s && typeof s.name === 'string' && s.name.trim()).sort((a, b) => compare(a.name, b.name));
+    $('.uh-total').textContent = `${data.length}개 대학`;
+    const regions = [...new Set(data.map(s => s.region).filter(Boolean))].sort(compare);
+    region.replaceChildren(new Option('전체 권역', ''), ...regions.map(r => new Option(r, r)));
+    query.value = '';
+
+    const entries = data.map(school => {
+      const { name, region: area, count } = school;
+      const aliases = Array.isArray(school.aliases) ? school.aliases : [];
+      const boards = Array.isArray(school.boards) ? school.boards.filter(Boolean) : [];
+      const keywords = [name, ...aliases, ...boards.map(b => b.label)].map(v => normalize(v).replace(/\s+/g, '')).join('|');
+      const card = make('li', 'uh-card');
+      const head = make('div', 'uh-head');
+      head.append(make('h2', '', name));
+      if (area) head.append(make('span', 'uh-tag', area));
+      const links = make('ul', 'uh-links');
+      links.setAttribute('aria-label', `${name} 공식 게시판`);
+      for (const board of boards) {
+        if (typeof board.url !== 'string' || !board.url.trim().toLowerCase().startsWith('https://')) continue;
+        let url;
+        try { url = new URL(board.url); } catch { continue; }
+        if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) continue;
+        const label = board.label || url.hostname;
+        const link = make('a', '', label);
+        link.href = url.href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.setAttribute('aria-label', `${name} ${label} (새 탭에서 열기)`);
+        const item = make('li');
+        item.append(link);
+        links.append(item);
+      }
+      if (!links.childElementCount) links.append(make('li', 'uh-muted', '표시할 공식 게시판 링크가 없습니다.'));
+      const foot = make('div', 'uh-foot');
+      const hasEvents = Number.isFinite(count) && count > 0;
+      foot.append(make('span', '', `등록 일정 ${hasEvents ? count : 0}건`));
+      if (hasEvents) {
+        const button = make('button', '', '대학별 일정 보기');
+        button.type = 'button';
+        button.setAttribute('aria-label', `${name} 대학별 일정 보기, ${count}건`);
+        button.addEventListener('click', () => {
+          window.dispatchEvent(new CustomEvent('university-select', { detail: name }));
+        });
+        foot.append(button);
+      }
+      if(links.childElementCount>5){
+        const fold=make("details","uh-more");
+        fold.append(make("summary","", "공식 게시판 "+links.childElementCount+"곳 보기"),links);
+        card.append(head,fold,foot);
+      }else card.append(head,links,foot);
+      return { area, keywords, card };
+    });
+
+    function render() {
+      const words = normalize(query.value).trim().split(/\s+/).filter(Boolean);
+      const matches = entries.filter(entry => (!region.value || entry.area === region.value) && words.every(word => entry.keywords.includes(word)));
+      for(const {card} of matches){
+        const fold=card.querySelector(".uh-more");
+        if(fold) fold.open=words.length>0;
+      }
+      list.replaceChildren(...matches.map(entry => entry.card));
+      result.textContent = matches.length ? `검색 결과 ${matches.length}개 대학 / 전체 ${entries.length}개 대학` : '검색 결과 0개 대학 · 검색어나 권역을 변경해 보세요.';
     }
-  } catch {}
-  return '서울대학교';
-}
 
+    query.oninput = render;
+    region.onchange = render;
+    $('.uh-reset').onclick = () => {
+      query.value = '';
+      region.value = '';
+      render();
+      query.focus();
+    };
+    render();
+  }
+
+
+function university(r) {
+  const name=resolveSchool(r,SCHOOLS);
+  if(name==='미확인'&&!r.대학) return SCHOOLS.find(s=>s.legacyIds?.includes(r.id))?.name||name;
+  return name;
+}
 function schoolSummary(rows) {
-  let snu = 0, kaist = 0;
-  for (const r of rows) {
-    const school = university(r);
-    if (school === '서울대학교') snu++;
-    if (school === 'KAIST') kaist++;
-  }
-  return `서울대학교 ${snu}건 / KAIST ${kaist}건`;
+  return activeSchools.map(s=>s+' '+rows.filter(r=>r._school===s).length+'건').join(' / ');
 }
-
 function universityTerms(r) {
-  const school = university(r);
-  if (school === 'KAIST') {
-    return 'KAIST kaist 카이스트 한국과학기술원 Korea Advanced Institute of Science and Technology';
-  }
-  if (school === '서울대학교') {
-    return '서울대학교 서울대 SNU snu Seoul National University';
-  }
-  return school;
+  return [r._school,...(SCHOOLS.find(s=>s.name===r._school)?.aliases||[])].join(' ');
 }
+function regionOf(r) {
+  if(r._format==='온라인') return '온라인';
+  return ({관악:'서울',홍릉:'서울',연건:'서울',서울:'서울',대전:'대전',수원:'경기',광주:'광주',부산:'부산',양산:'경남',밀양:'경남'})[r.캠퍼스]||'미확인';
+}
+function suggestTerms(q) {
+  if (typeof q !== "string") return [];
+  const s = q.normalize("NFKC").replace(/\s+/g, "");
+  const has = r => r.test(s);
 
+  if (has(/병원|환자|진료|의료/) &&
+      has(/앱|어플|모바일/) &&
+      has(/헤매|헤맬|헤맨|헤맸|어렵|어려|불편|못찾|헷갈|사용|이용|혼란/))
+    return ["사용성", "HCI", "디지털 헬스", "사용자 경험", "usability"];
+
+  if (has(/사투리|방언|지역어|지역말|억양/) &&
+      has(/음성인식|음성비서|스마트스피커|알아듣|알아들|말귀|인식률/))
+    return ["방언", "음성인식", "ASR", "지역어",
+      has(/노인|고령|어르신|할머니|할아버지/) ? "고령자" : "사회언어학"];
+
+  if (has(/수면|잠을|잠이|잠들|숙면|불면/) &&
+      has(/열섬|열대야|폭염|밤더위|야간기온|도시.*더[운위워]/))
+    return ["수면", "도시열섬", "열대야", "sleep quality", "urban heat island"];
+
+  if (has(/건강|의료|의학|질병|백신/) &&
+      has(/신뢰|믿|불신|공신력/))
+    return ["건강정보", "신뢰", "정보 신뢰성", "health communication", "trust"];
+
+  if (has(/기억[하한할함합해했되된될됐]|기억[을이에는]|기억나|기억$|추억하|회상하/) &&
+      !has(/기억장치|주기억|보조기억/))
+    return ["기억", "memory", "구술사", "집단기억", "oral history"];
+
+  return [];
+}
 
 function setupResearch(render,openEvent){
   const input=document.getElementById('researchQ');
@@ -124,7 +374,7 @@ function setupResearch(render,openEvent){
     const a=group.split(' ');
     for(const w of a) aliases.set(w.toLowerCase(),a[0]);
   }
-  const stop=new Set('어떤 어떻게 무엇 무엇인가 왜 얼마나 영향 효과 관계 연구 방법 대한 관한 위한 통해 미치는 미치는가 주는 주는가 하는 하는가 있는 있는가 할 수 있다 그리고 또는 및 the a an and or of in on to for with from how what why does do is are can impact effect effects study research'.split(' '));
+  const stop=new Set('같은 다르게 어떤 어떻게 무엇 무엇인가 왜 얼마나 영향 효과 관계 연구 방법 대한 관한 위한 통해 미치는 미치는가 주는 주는가 하는 하는가 있는 있는가 할 수 있다 그리고 또는 및 the a an and or of in on to for with from how what why does do is are can impact effect effects study research'.split(' '));
   function tokens(value){
     const text=String(value??'').normalize('NFKC').toLowerCase()
       .replace(/artificial[\s-]+intelligence|인공\s+지능/g,'ai')
@@ -135,6 +385,7 @@ function setupResearch(render,openEvent){
     const set=new Set();
     for(let w of text.match(/[a-z0-9가-힣]+/g)||[]){
       if(stop.has(w)) continue;
+      if(/^기억(하|할)/.test(w)) w='기억';
       if(!aliases.has(w)) w=w.replace(/(으로부터|에서는|에게는|으로는|에서|에게|으로|에는|부터|까지|보다|처럼|하고|[은는이가을를의와과에로도만])$/,'');
       if(w.length>1&&!stop.has(w)) set.add(aliases.get(w)||w);
     }
@@ -165,11 +416,21 @@ function setupResearch(render,openEvent){
   sync();
   input.addEventListener('input',()=>{sync();render();});
   return {
-    accept(r){return empty||match(r).score>0;},
+    accept(r){return empty||(r['행사 상태']!=='공식 취소'&&match(r).score>0);},
     show(rows){
       out.textContent='';
+      const hints=document.getElementById('researchHints');
+      hints.textContent='';
+      const suggestions=suggestTerms(input.value);
+      if(suggestions.length) hints.append('관련 검색어로 다시 찾기 ');
+      for(const term of suggestions){
+        const chip=document.createElement('button');
+        chip.type='button';chip.textContent=term;
+        chip.onclick=()=>{input.value=term;sync();render();input.focus();};
+        hints.append(chip);
+      }
       if(empty) return;
-      const top=rows.map(match).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5);
+      const top=rows.filter(r=>r["행사 상태"]!=="공식 취소").map(match).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5);
       if(!top.length){out.textContent='일치하는 세미나가 없습니다. 다른 핵심어를 입력해 보세요.';return;}
       top.forEach(({r,t,p},i)=>{
         const btn=document.createElement('button');
@@ -292,16 +553,26 @@ fill($("department"), "주관 학과"); fill($("subject"), "주제");
 DATA.forEach(r => {
   Object.assign(r,Attendance.fields(r),classify(r));
   r._school=university(r);
+  r._region=regionOf(r);
   const flags = SOURCE_FLAGS[r.id] || {};
   r._boards = flags.boards || [];
   r._uncertain = flags.date === r["일시"] && r["확인 결과"] !== "확인 성공" &&
     (flags.undated ? "행사일 미확인" : flags.conflict ? "일시 대조 필요" : "");
   r._day = r["일시"].slice(0, 10);
   r._time = r["일시"].slice(11).trim();
-  r._hay = [universityTerms(r), r["세미나 제목"], ...r._tags, r._kind, r["주제"], r["주제"] === "HCI" ? "인간컴퓨터상호작용 인간컴퓨터 상호작용 인간 컴퓨터상호작용 인간 컴퓨터 상호작용 인간-컴퓨터 상호작용 인간-컴퓨터상호작용 인간-컴퓨터-상호작용 human computer interaction human-computer interaction human-computer-interaction humancomputerinteraction" : "", r.AI ? "AI 인공지능" : "", r["연사"], r["장소"], r["주관기관"], r["건물"], r["호실"], r["캠퍼스"], r["진행 언어"], r["소개"], r["주관 학과"], r["주관 단과대학"], r["게시된 게시판"]].join(" ").normalize("NFC").toLowerCase();
+  const evidence=PROFESSOR_EVIDENCE[r.id];
+  r._professor=r["확인 결과"]==="확인 성공" && evidence?.checked===r["마지막 확인"]
+    ? verifiedProfessor(evidence,urlsOf(r),r["일시"]) : "미확인";
+  const professorName=r._professor==="미확인" ? "" : r._professor;
+  const summary=checkedMaterial(r)?.summary || "";
+  r._searchBody=[r["소개"],summary,r["연사"],r["장소"],r["주관기관"],r["주관 학과"],r["주관 단과대학"],professorName].join(" ");
+  r._hay = [universityTerms(r),professorName,summary, r["세미나 제목"], ...r._tags, r._kind, r["주제"], r["주제"] === "HCI" ? "인간컴퓨터상호작용 인간컴퓨터 상호작용 인간 컴퓨터상호작용 인간 컴퓨터 상호작용 인간-컴퓨터 상호작용 인간-컴퓨터상호작용 인간-컴퓨터-상호작용 human computer interaction human-computer interaction human-computer-interaction humancomputerinteraction" : "", r.AI ? "AI 인공지능" : "", r["연사"], r["장소"], r["주관기관"], r["건물"], r["호실"], r["캠퍼스"], r["진행 언어"], r["소개"], r["주관 학과"], r["주관 단과대학"], r["게시된 게시판"]].join(" ").normalize("NFC").toLowerCase();
 });
 initTags($("tag"),DATA);
-const extraFields = {kind:"_kind",format:"_format",campus:"_campus",language:"_language",organizer:"_host"};
+const tagPicker=makeTagPicker($("tag"),$("tag-picker"),()=>{render();save();});
+activeSchools=schoolOptions(SCHOOLS).filter(s=>DATA.some(r=>r._school===s));
+fill($("school"),"_school");
+const extraFields = {professor:"_professor",region:"_region",kind:"_kind",format:"_format",campus:"_campus",language:"_language",organizer:"_host"};
 for (const [id,key] of Object.entries(extraFields)) fill($(id),key);
 DATA.sort((a, b) => a["일시"].localeCompare(b["일시"]));
 const dated = DATA.filter(r => !r._uncertain);
@@ -310,7 +581,7 @@ const multiYear = FIRST.slice(0, 4) !== LAST.slice(0, 4);
 const monthName = day => day.slice(0, 4) + "년 " + Number(day.slice(5, 7)) + "월";
 const period = FIRST.slice(0, 7) === LAST.slice(0, 7) ? monthName(FIRST) :
   monthName(FIRST) + " ~ " + (multiYear ? monthName(LAST) : Number(LAST.slice(5, 7)) + "월");
-$("page-title").textContent = document.title = "서울대와 KAIST 세미나 " + period;
+$("page-title").textContent = document.title = "전국 대학 세미나 " + period;
 const updated = typeof UPDATED === "string" ? UPDATED : "미확인";
 $("coverage").textContent = "전체 " + DATA.length + "건  /  날짜별 일정 " + dated.length +
   "건  /  일시 확인 필요 " + (DATA.length-dated.length) + "건  /  자료 갱신 " + updated;
@@ -588,10 +859,15 @@ function resourceLinks(r,m) {
 
   return links.length ? `<div class="resource-links">${links.join(' ')}</div>` : '';
 }
-function materialHTML(r){
+function checkedMaterial(r){
   const m=typeof MATERIALS==="undefined" ? null : MATERIALS[r.id];
   if(!m || !urlsOf(r).includes(m.source) || r["확인 결과"]!=="확인 성공" ||
       m.checked!==r["마지막 확인"] || r["행사 상태"]==="공식 취소") return "";
+  return m;
+}
+function materialHTML(r){
+  const m=checkedMaterial(r);
+  if(!m) return "";
   return '<div class="material"><b>AI 요약</b> '+esc(m.summary)+
     resourceLinks(r,m)+"</div>";
 }
@@ -612,6 +888,7 @@ function detailHTML(r) {
   const org = [r["주관 단과대학"],r["주관 학과"]].filter(Boolean).join(" / ");
   return `<div class="more" data-guide="${r._i}">${noticeStatus(r)}${Attendance.eventBrief(r,esc)}
     ${materialHTML(r)}
+    ${Attendance.abstractLink(r,esc)}
     <div class="participation">
       <section><h3>참가와 신청</h3><dl>${detailRows(info.apply)}</dl></section>
       <section><h3>장소와 진행</h3><dl>${detailRows(info.venue)}</dl></section>
@@ -623,16 +900,17 @@ function detailHTML(r) {
     <h3>행사 정보와 출처</h3>
     <dl>
     <dt>출처</dt><dd>${sources || "링크 없음"}</dd>
-    <dt>대학</dt><dd>${esc(r._school)}</dd>
+    <dt>대학</dt><dd>${esc(r._school)}</dd><dt>지역</dt><dd>${esc(r._region)}</dd>
     <dt>대표 분야</dt><dd>${esc(r["주제"])}</dd>
     <dt>관심 태그</dt><dd>${esc((r._tags||[]).join(', ')||'명시적 태그 없음')}</dd><dt>행사 유형</dt><dd>${esc(r._kind||'유형 미확인')}</dd>
+    <dt>담당교수</dt><dd>${esc(r._professor)}</dd>
     ${r["소개"] ? detailRows([["소개",r["소개"]]]) : ""}
     ${r["주관기관"] ? detailRows([["주관기관",r["주관기관"]]]) : ""}
     <dt>소속</dt><dd>${esc(org)}</dd>
     <dt>판단 근거</dt><dd>${esc(r["판단 근거"]) || "없음"}</dd>
     <dt>게시판</dt><dd>${esc(r["게시된 게시판"])}</dd>
     <dt>마지막 확인</dt><dd>${r["마지막 확인"] ? esc(r["마지막 확인"]) + " (한국 시간)" : "확인 기록 없음"}</dd>
-  </dl>${shareHTML(r)}${extraHTML(r)}</div>`;
+  </dl>${shareHTML(r)}${Attendance.series(r, DATA, esc)}${extraHTML(r)}</div>`;
 }
 DATA.forEach((r, i) => { r._i = i; });
 
@@ -662,6 +940,12 @@ function seminarFilters(applyFuture = true, uncertain = false, skipGeo = false) 
   const future = !uncertain && applyFuture && $("future")?.checked;
   const now = future ? Attendance.clock() : null;
 
+  const scope=({"제목만":"title","본문만":"body","제목과 본문":"both"})[val("scope")];
+  function matchesScope(r) {
+    if(!tests.length) return true;
+    const text=scope ? searchContent(scope,r["세미나 제목"],r._searchBody,r._hay) : r._hay;
+    return tests.every(test=>test(text));
+  }
   function common(r) {
     if (!!r._uncertain !== uncertain) return false;
     if (!uncertain) {
@@ -670,7 +954,7 @@ function seminarFilters(applyFuture = true, uncertain = false, skipGeo = false) 
       if (after && r._time < after || before && r._time > before) return false;
       if (future && Attendance.isPast(r, now)) return false;
     }
-    return research.accept(r) && (skipGeo || geo.accept(r)) && tests.every(test => test(r._hay || ""));
+    return research.accept(r) && (skipGeo || geo.accept(r)) && matchesScope(r);
   }
 
   function finishState(r) {
@@ -685,7 +969,7 @@ function seminarFilters(applyFuture = true, uncertain = false, skipGeo = false) 
     let index = -1;
     for (let i = 0; i < facets.length; i++) {
       const { field, value } = facets[i];
-      if (differs(r[field],value)) {
+      if (field==="_tags" ? tagPicker.isMismatch(r[field]) : differs(r[field],value)) {
         if (index !== -1) return -2;
         index = i;
       }
@@ -729,6 +1013,7 @@ function refreshFacets() {
   }
 
   for (const { id, value, counts, unknown } of facets) {
+    if(id==="tag") tagPicker.sync(counts);
     const select = $(id);
     if (!select) continue;
     for (const option of select.options) {
@@ -755,6 +1040,103 @@ function refreshFacets() {
   }
 }
 
+function showPages(root, rows, append) {
+  const doc = root.ownerDocument, win = doc.defaultView;
+  const size = 60, total = Math.ceil(rows.length / size);
+  const saved = new WeakMap();
+  const controllers = showPages.controllers ??= new WeakMap();
+  controllers.get(root)?.abort();
+  const controller = new win.AbortController();
+  controllers.set(root, controller);
+  const options = { capture: true, signal: controller.signal };
+
+  function focus(summary, preventScroll = false) {
+    if (!summary) return;
+    if (!summary.hasAttribute('tabindex')) summary.tabIndex = 0;
+    summary.focus({ preventScroll });
+  }
+
+  root.addEventListener('click', e => {
+    const summary = e.target.closest('details.item > summary');
+    if (!summary || !root.contains(summary)) return;
+    const item = summary.parentElement;
+    if (!item.open) {
+      saved.set(item, { summary, x: win.scrollX, y: win.scrollY });
+    }
+  }, options);
+
+  root.addEventListener('toggle', e => {
+    const item = e.target, pos = saved.get(item);
+    if (!pos || item.open) return;
+    saved.delete(item);
+    focus(pos.summary, true);
+    if (win.scrollX !== pos.x || win.scrollY !== pos.y) {
+      win.scrollTo(pos.x, pos.y);
+    }
+  }, options);
+
+  const nav = doc.createElement('nav');
+  nav.setAttribute('aria-label', '세미나 목록 페이지 탐색');
+  nav.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.5rem;width:100%;margin-top:.75rem;grid-column:1/-1';
+
+  function render(page, add = false) {
+    if (add) {
+      nav.remove();
+      root.querySelector('#more-results')?.remove();
+    } else {
+      root.replaceChildren();
+    }
+
+    append(rows, (page - 1) * size);
+
+    const more = root.querySelector('#more-results');
+    if (more) {
+      more.type = 'button';
+      more.classList.add('btn');
+      more.onclick = () => render(page + 1, true);
+    }
+
+    if (total < 2) return;
+    nav.replaceChildren();
+
+    function button(n, label) {
+      const btn = doc.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn';
+      btn.textContent = label || String(n);
+      btn.setAttribute('aria-label', label ? `${label} 페이지` : `${n}페이지`);
+      btn.disabled = n < 1 || n > total || n === page;
+      if (n === page) btn.setAttribute('aria-current', 'page');
+      btn.onclick = () => {
+        render(n);
+        focus(root.querySelector('details.item > summary'));
+      };
+      nav.append(btn);
+    }
+
+    function gap() {
+      const span = doc.createElement('span');
+      span.textContent = '…';
+      span.setAttribute('aria-hidden', 'true');
+      nav.append(span);
+    }
+
+    const start = Math.max(2, Math.min(page - 2, total - 5));
+    const end = Math.min(total - 1, start + 4);
+
+    button(page - 1, '이전');
+    button(1);
+    if (start > 2) gap();
+    for (let n = start; n <= end; n++) button(n);
+    if (end < total - 1) gap();
+    button(total);
+    button(page + 1, '다음');
+    root.append(nav);
+  }
+
+  render(1);
+}
+
 function renderList() {
   const rows = filtered(true);
   $("count").textContent = `${rows.length}건 / 날짜별 ${dated.length}건`;
@@ -777,7 +1159,7 @@ function renderList() {
     return;
   }
   $("out").replaceChildren();
-  appendList(rows,0);
+  showPages($("out"),rows,appendList);
 }
 function appendList(rows,offset){
   const slice=rows.slice(offset,offset+60);
@@ -800,10 +1182,7 @@ function appendList(rows,offset){
   if(end<rows.length) html+='<button class="btn" type="button" id="more-results">일정 '+Math.min(60,rows.length-end)+'건 더 보기 ('+end+' / '+rows.length+')</button>';
   $("out").insertAdjacentHTML("beforeend",html);
   if(offset) $("out").querySelectorAll(".item > summary")[offset]?.focus();
-  if($("more-results")) $("more-results").onclick=()=>{
-    $("more-results").remove();
-    appendList(rows,end);
-  };
+
 }
 
 /* ---------- calendar ---------- */
@@ -1125,8 +1504,9 @@ document.addEventListener("keydown", e => {
 
 /* ---------- tabs and state ---------- */
 let view = "list";
-const FLABEL = {school:"대학",format:"참여 방식",campus:"캠퍼스",language:"진행 언어",organizer:"주관기관", q:"검색",college:"단과대학",department:"학과",subject:"대표 분야",tag:"관심 태그",kind:"행사 유형",reg:"사전등록",aud:"참석 대상",from:"시작일",to:"종료일",after:"시작 시각부터",before:"시작 시각까지",finish:"당일 종료 시각까지" };
+const FLABEL = {professor:"담당교수",scope:"검색 범위",region:"지역",school:"대학",format:"참여 방식",campus:"캠퍼스",language:"진행 언어",organizer:"주관기관", q:"검색",college:"단과대학",department:"학과",subject:"대표 분야",tag:"관심 태그",kind:"행사 유형",reg:"사전등록",aud:"참석 대상",from:"시작일",to:"종료일",after:"시작 시각부터",before:"시작 시각까지",finish:"당일 종료 시각까지" };
 function clearAll(defaults) {
+  tagPicker.reset();
   research.reset(); geo.reset();
   for(const id of Object.keys(FLABEL)) $(id).value="";
   $("future").checked=defaults;
@@ -1147,13 +1527,16 @@ function syncFilters(){
   $("after").max=$("before").value;
 }
 function markFilters() {
+  const scope=$("scope").value;
+  $("q").placeholder=scope ? scope+" 검색" : "제목, 주제, 연사, 장소, 주관기관 검색";
+  $("q").setAttribute("aria-label","세미나 "+(scope || "통합")+" 검색");
   const on = [];
-  Object.keys(FLABEL).forEach(k => { const v = $(k).value.trim(); $(k).classList.toggle("on", !!v); if (v) on.push([k, v]); });
+  Object.keys(FLABEL).forEach(k => { const v = $(k).value.trim(); $(k).classList.toggle("on", !!v); if (k==="tag") {for(const t of tagPicker.values()) on.push([k,t]);} else if (v) on.push([k, v]); });
   if ($("future").checked) on.push(["future","지난 일정 숨기기"]);
   if (selTopic && view==="topics") on.push(["selection",selTopic]);
   const box = $("active");
   box.hidden = !on.length;
-  box.innerHTML = on.length ? `<b>필터 적용 중</b>` + on.map(([k, v]) => `<button type="button" class="fchip" data-fk="${k}" aria-label="${FLABEL[k] || "선택"} 필터 해제: ${esc(v)}">${FLABEL[k] || "선택"}: ${esc(v)} <span aria-hidden="true">✕</span></button>`).join("") + `<button type="button" class="fclear" data-fall>모두 해제</button>` : "";
+  box.innerHTML = on.length ? `<b>필터 적용 중</b>` + on.map(([k, v]) => `<button type="button" class="fchip" data-fk="${k}"${k==="tag"?` data-tag-name="${esc(v)}"`:""} aria-label="${FLABEL[k] || "선택"} 필터 해제: ${esc(v)}">${FLABEL[k] || "선택"}: ${esc(v)} <span aria-hidden="true">✕</span></button>`).join("") + `<button type="button" class="fclear" data-fall>모두 해제</button>` : "";
 }
 function render() { refreshFacets(); geo.show(filtered(true,false,true)); research.show(filtered()); syncFilters(); markFilters(); view === "list" ? renderList() : view === "calendar" ? renderCal() : renderTopics(); }
 function setView(v, push) {
@@ -1191,6 +1574,7 @@ const keys = Object.keys(FLABEL);
 try {
   const saved=JSON.parse(localStorage.getItem(KEY)||"{}");
   for(const k of keys) if(saved[k]!=null) $(k).value=saved[k];
+  tagPicker.restore(Array.isArray(saved.tags)?saved.tags:[saved.tag]);
   if(saved.future!=null) $("future").checked=saved.future;
   if(saved.mode==="week") mode="week";
   if($("from").value) cursor=$("from").value;
@@ -1199,6 +1583,7 @@ try {
 function save(){
   try {
     const fields=Object.fromEntries(keys.map(k=>[k,$(k).value]));
+    fields.tags=tagPicker.values();
     localStorage.setItem(KEY,JSON.stringify({...fields,future:$("future").checked,mode,view}));
   }catch {}
 }
@@ -1221,10 +1606,21 @@ $("active").addEventListener("click",e=>{
   const key=e.target.closest("[data-fk]")?.dataset.fk;
   if(key==="future") $("future").checked=false;
   else if(key==="selection") selTopic=selWeek=null;
+  else if(key==="tag") tagPicker.remove(e.target.closest("[data-fk]").dataset.tagName);
   else if(keys.includes(key)) $(key).value="";
   else if(e.target.closest("[data-fall]")) clearAll(false);
   else return;
   render();save();
+});
+buildUniversityHub(SCHOOLS.map(s=>({...s,count:DATA.filter(r=>r._school===s.name).length})));
+window.addEventListener("university-select",({detail})=>{
+ if(!activeSchools.includes(detail)) return;
+ clearAll(true);
+ $("school").value=detail;
+ $("future").checked=false;
+ $("uniHub").open=false;
+ setView("list",true);
+ render();save();$("school").focus();
 });
 $("reset").onclick=()=>{clearAll(true);cursor=TODAY>LAST?LAST:TODAY<FIRST?FIRST:TODAY;render();save()};
 let resizeT; window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (view === "calendar" && mode === "month") renderCal(); }, 150); });
