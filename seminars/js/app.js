@@ -260,6 +260,15 @@ function setupGeo(render) {
 // 전체 초기화 내부: geo.reset(); 이후 기존 render() 한 번 호출
 
 function main(DATA) {
+  for (const r of DATA) {
+    for (const k of ['장소','이전 장소','건물','호실','캠퍼스']) {
+      if (Attendance.restrictedVenue.test(r[k]||'')) r[k]='공식 공지 확인';
+    }
+    if (Attendance.inviteOnly(r)) {
+      r['참석 대상']='초청자 전용';
+      r['상세URL']=urlsOf(r).filter(u=>!/(?:zoom\.(?:us|com)|meet\.google|webex\.|teams\.microsoft|[?&](?:pwd|token|key)=)/i.test(u) && u!==r['신청URL'] && u!==r['입장URL']).join(' ');
+    }
+  }
 const W = ["일","월","화","수","목","금","토"];
 const $ = id => document.getElementById(id);
 if (!DATA.length) {
@@ -319,6 +328,7 @@ function audTag(v) {
   return "";
 }
 function decisionTags(r) {
+  if (Attendance.inviteOnly(r)) return '<span class="tag no">초청자 전용</span>';
   const val = v => v == null ? '' : String(v).trim();
   const unknown = v => /^(?:|미공지|명시 없음|미상|미확인|확인 필요|정보 없음|불명|-)$/i.test(val(v));
   const tag = s => '<span class="tag decision">' + esc(s) + '</span>';
@@ -573,7 +583,7 @@ function resourceLinks(r,m) {
       [f.취소, f.취소여부, f.종료, f.신청마감, m.cancelled, m.ended, m.registrationClosed].some(value => value === true || value === 'Y') ||
       reached(end, day) || reached(deadline, f.신청마감일 || day);
 
-    if (!closed) add(m.registrationPage, '신청 절차 공지 열기');
+    if (!closed && !Attendance.inviteOnly(r)) add(m.registrationPage, '신청 절차 공지 열기');
   }
 
   return links.length ? `<div class="resource-links">${links.join(' ')}</div>` : '';
@@ -588,7 +598,7 @@ function materialHTML(r){
 function detailHTML(r) {
   const urls = urlsOf(r);
   const info = Attendance.guide(r);
-  info.note = decisionNote(r,info);
+  info.note = Attendance.inviteOnly(r) ? '초청받은 분만 참여할 수 있습니다.' : decisionNote(r,info);
   const sources = urls.map((u,i)=>'<a class="source-link" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+
     sourceName(r,i)+(urls.length>1 ? " "+(i+1) : "")+" ↗</a>").join(" ");
   const campusMap = r._school==="서울대학교" && r["캠퍼스"]==="관악" && r["건물"] && r["확인 결과"]==="확인 성공" &&
@@ -600,7 +610,7 @@ function detailHTML(r) {
     '<p class="absent">참가비와 편의시설 정보 미공지</p>' :
     '<h3>참가비와 편의시설</h3><dl>'+detailRows(info.access)+'</dl>';
   const org = [r["주관 단과대학"],r["주관 학과"]].filter(Boolean).join(" / ");
-  return `<div class="more" data-guide="${r._i}">${noticeStatus(r)}
+  return `<div class="more" data-guide="${r._i}">${noticeStatus(r)}${Attendance.eventBrief(r,esc)}
     ${materialHTML(r)}
     <div class="participation">
       <section><h3>참가와 신청</h3><dl>${detailRows(info.apply)}</dl></section>

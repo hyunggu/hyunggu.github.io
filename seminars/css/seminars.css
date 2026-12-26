@@ -396,3 +396,16 @@ header.top details.sub > ol > li::marker {
 }
 .vision > summary::after { content: "＋"; }
 .vision[open] > summary::after { content: "−"; }
+
+.event-brief{box-sizing:border-box;max-width:100%;margin:0 0 1.25rem;padding:1rem;border:1px solid currentColor;border-radius:.75rem;color:inherit;background:transparent;font:inherit;line-height:1.6;overflow-wrap:anywhere}
+.event-brief dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.55rem 1rem;margin:0}
+.event-brief dt{font-weight:700}
+.event-brief dd{margin:0;min-width:0}
+.event-brief dd:first-of-type{font-weight:700;font-variant-numeric:tabular-nums}
+.event-brief p{margin:.75rem 0 0}
+.event-brief p:first-child{margin-top:0}
+.event-brief p+dl{margin-top:.75rem}
+.event-brief .eb-warning{border-inline-start:.3rem solid currentColor;padding-inline-start:.75rem}
+.event-brief strong{font-weight:700}@media(max-width:32rem){.event-brief{padding:.8rem}
+.event-brief dl{grid-template-columns:minmax(0,1fr);gap:.15rem}
+.event-brief dt:not(:first-child){margin-top:.6rem}}

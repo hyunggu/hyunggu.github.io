@@ -1,5 +1,45 @@
 /* Read-only presentation rules. All wall clock strings use Asia/Seoul. */
 const Attendance = (() => {
+function inviteOnly(r) {
+  const s = ['참석 대상','참가 자격'].map(k => String(r[k] ?? '')).join('|').toLowerCase().replace(/\s+/g,'');
+  if (/누구나|일반인도?참[가석]가능|초[청대]자?외(?:에도?|의)?(?:일반인)?(?:도)?(?:참석|참가|참여|입장)?가능|전용(?:이)?아|만(?:이)?아|제한없/.test(s)) return false;
+  return /초[청대](?:자|인|객|대상자?|(?:을?받은|된)(?:사람|분|자|인원))(?:전용|(?:에)?한(?:함|해|하여|정)|만(?:이)?(?=$|[|,.;()。]|가능|참석|참가|참여|입장|허용)|이?외(?:에는?)?(?:참석|참가|참여|입장)?(?:이)?(?:불가|금지))|(?:invite|invitation)[-]?only|invitedguestsonly/.test(s);
+}
+
+const restrictedVenue = /(?:https?:|www\.|zoom\.us|meet\.google|webex\.|teams\.microsoft|[?&](?:pwd|token|key)=|비밀|비공개|비밀번호|비번|암호|패스워드|접속\s*(?:코드|번호|키)|회의\s*(?:ID|아이디|번호)|인증\s*코드|pass(?:word|code)|access\s*code|meeting\s*id|\bpwd\b|\bpin\b)/i;
+function eventBrief(r, esc) {
+  const get = k => String(r[k] ?? '').trim();
+  const raw = get('일시');
+  const m = /^(\d{4}-\d{2}-\d{2})(?: ([01]\d|2[0-3]):([0-5]\d))?$/.exec(raw);
+  const d = m && new Date(m[1]+'T00:00:00Z');
+  const valid = !!m && Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === m[1];
+  const uncertain = !!r._uncertain || !valid || !m[2];
+  const when = valid && !r._uncertain ? raw + (m[2] ? '' : ' / 시각 미확인') : '미확인';
+  const status = get('행사 상태').replace(/\s+/g,'');
+  const canceled = /^(?:공식)?(?:행사|개최|진행)?취소(?:됨|확정|공식|\(공식\))?$|^cancelled?$|^canceled$/i.test(status);
+
+  const parts = ['캠퍼스','건물','호실','장소'].map(get).filter(Boolean);
+  const place = parts.some(x => restrictedVenue.test(x)) ? '접속 정보 비공개 / 공식 공지 확인' : [...new Set(parts)].join(' / ');
+  const mode = r._format || get('참여 방식');
+  const remote = /온라인|비대면|혼합|병행|하이브리드|온\s*[·ㆍ/＆&+-]?\s*오프|online|hybrid|zoom|webex/i.test(mode);
+  const safe = x => restrictedVenue.test(x) || /@/.test(x) ? '공식 공지 확인' : x;
+  const row = (label,value) => `<dt>${label}</dt><dd>${esc(value || '미확인')}</dd>`;
+  let html = `<section class="event-brief" aria-label="행사 핵심 정보">`;
+  if (canceled) html += '<p class="eb-warning" role="alert"><strong>행사 취소</strong> / 취소 공지를 확인하세요.</p>';
+  if (uncertain) html += '<p class="eb-warning" role="alert"><strong>일시 확인 필요</strong> / 정확한 날짜와 시각을 공식 공지에서 확인하세요.</p>';
+  if (inviteOnly(r)) html += '<p><strong>초청자 전용</strong></p>';
+  html += '<dl>' + row('한국 시간(KST)',when) + row('참여 방식',safe(mode)) + row('장소',place);
+  if (!canceled && !inviteOnly(r)) html += row('참석 대상',safe(get('참석 대상')));
+  if (remote && !canceled && !inviteOnly(r)) {
+    html += row('사전등록',safe(get('사전등록')));
+    const mail = [get('참가 자격'),get('신청 방법'),get('비회원 절차')].filter(v=>/이메일|메일|e-?mail|기관 계정/i.test(v));
+    html += row('이메일 조건', mail.length ? safe(mail.join(' / ')) : '미확인');
+  }
+  html += '</dl>';
+  if (remote && !canceled && !inviteOnly(r)) html += '<p>신청 전 공식 공지에서 소속 기관 이메일이 필요한지 확인하세요.</p>';
+  return html + '</section>';
+}
+
   const missing = value => value == null || !String(value).trim() || ["명시 없음","미공지"].includes(value);
   const value = v => missing(v) ? "미공지" : String(v);
   const clock = (now = Date.now()) => new Date(now + 9 * 3600000).toISOString().slice(0,16).replace("T"," ");
@@ -59,7 +99,7 @@ function routeGuide(r,actions,inactive){if(inactive||(actions||[]).some(a=>(Arra
     const mode = format(r), day = r["일시"].slice(0,10), minutes = duration(r);
     const due = deadline(r,now);
     const ended = !r._uncertain && (minutes ? r["종료 일시"]<=now : day<now.slice(0,10));
-    const inactive = r["행사 상태"]==="공식 취소" || r._uncertain ||
+    const inactive = inviteOnly(r) || r["행사 상태"]==="공식 취소" || r._uncertain ||
       ["공지 삭제","접속 실패"].includes(r["확인 결과"]) || ended;
     const reviewed = !inactive && r["확인 결과"]==="확인 성공" && ["정상","변경"].includes(r["행사 상태"]) &&
       !!r["마지막 확인"] && r["마지막 확인"]===r["공개 경로 검토"] && r["마지막 확인"]<=now;
@@ -144,6 +184,6 @@ if (online) venue.push(online);
       "END:VEVENT","END:VCALENDAR"];
     return lines.map(fold).join("\r\n")+"\r\n";
   }
-  return {isPast,fields,guide,duration,clock,related,canSave,calendar};
+  return {inviteOnly,eventBrief,restrictedVenue,isPast,fields,guide,duration,clock,related,canSave,calendar};
 })();
 if (typeof module!=="undefined") module.exports=Attendance;
