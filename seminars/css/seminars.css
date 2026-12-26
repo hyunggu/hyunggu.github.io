@@ -495,3 +495,19 @@ body:has(#uniHub[open]) .bar{position:static}
     text-decoration-line: underline;
   }
 }
+#term-options{--uh-navy:#102a43;--uh-teal:#006e68;--uh-line:#d8e3e9;--uh-muted:#52677a;margin:0 0 1.5rem;border:1px solid var(--uh-line);border-radius:16px;background:#f5f8fa;color:var(--uh-navy);font:1rem/1.6 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;box-shadow:0 3px 12px #102a4309}
+#term-options *{box-sizing:border-box}
+#term-options summary{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.85rem;padding:1.15rem 1.35rem;border-radius:15px;background:var(--uh-navy);color:#fff;cursor:pointer;list-style:none;font-size:1.12rem;font-weight:750;letter-spacing:-.025em}
+#term-options summary::-webkit-details-marker{display:none}
+#term-options summary::after{content:'';width:.58rem;height:.58rem;border-right:2px solid #8be1d6;border-bottom:2px solid #8be1d6;transform:translateY(-2px) rotate(45deg)}
+#term-options[open]>summary,#term-options .uh-more[open]>summary{border-radius:15px 15px 0 0}
+#term-options[open]>summary::after,#term-options .uh-more[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+#term-options .uh-body{padding:1.25rem}
+#saved-list .saved-events{--uh-navy:#102a43;--uh-teal:#006e68;--uh-line:#d8e3e9;--uh-muted:#52677a;margin:0 0 1.5rem;border:1px solid var(--uh-line);border-radius:16px;background:#f5f8fa;color:var(--uh-navy);font:1rem/1.6 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere;box-shadow:0 3px 12px #102a4309}
+#saved-list .saved-events *{box-sizing:border-box}
+#saved-list .saved-events summary{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.85rem;padding:1.15rem 1.35rem;border-radius:15px;background:var(--uh-navy);color:#fff;cursor:pointer;list-style:none;font-size:1.12rem;font-weight:750;letter-spacing:-.025em}
+#saved-list .saved-events summary::-webkit-details-marker{display:none}
+#saved-list .saved-events summary::after{content:'';width:.58rem;height:.58rem;border-right:2px solid #8be1d6;border-bottom:2px solid #8be1d6;transform:translateY(-2px) rotate(45deg)}
+#saved-list .saved-events[open]>summary,#saved-list .saved-events .uh-more[open]>summary{border-radius:15px 15px 0 0}
+#saved-list .saved-events[open]>summary::after,#saved-list .saved-events .uh-more[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+#saved-list .saved-events .uh-body{padding:1.25rem}

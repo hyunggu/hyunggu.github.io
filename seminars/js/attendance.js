@@ -365,3 +365,168 @@ function seriesHTML(row, rows, approved, esc) {
     `<ul style="list-style:none;padding:0">${items.map((_, i) => `<li>${button(i)}</li>`).join("")}</ul></section>`;
 }
 Attendance.series = (row, rows, esc) => seriesHTML(row, rows, APPROVED_SERIES, esc);
+
+if (typeof window !== "undefined") {
+// SAVED_WIDGET
+(() => {
+  'use strict';
+  const KEY = 'public-events:saved:v1';
+  const TOGGLE = 'button[data-saved-toggle]';
+  const mounted = new WeakMap();
+
+  // UTC 왕복은 달력 검증용이며, 한국 현지 시각끼리는 원문으로 비교한다.
+  function valid(s) {
+    if (typeof s !== 'string' || !/^(?!0000)\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s)) return false;
+    const iso = s.replace(' ', 'T') + ':00.000Z';
+    const d = new Date(iso);
+    return Number.isFinite(d.getTime()) && d.toISOString() === iso;
+  }
+
+  function el(tag, text = '') {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+
+  window.makeSaved = function (rows, root, open) {
+    mounted.get(root)?.();
+    const data = new Map(rows.map(r => [r.id, {
+      ...r, timed: valid(r.start) && valid(r.end) && r.start < r.end
+    }]));
+    const allowed = id => data.get(id)?.cancelled === false;
+
+    root.innerHTML = `
+      <style>
+        .saved-events,.saved-events .btn,.btn[data-saved-toggle]{
+          box-sizing:border-box;min-width:0;max-width:100%;
+          white-space:normal;overflow-wrap:anywhere
+        }
+        .saved-events summary{cursor:pointer}
+        .saved-events ul{list-style:none;padding:0}
+        .saved-events li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.75rem 0}
+        .saved-events li>div{flex:1 1 15rem;min-width:0}
+        .saved-events small,.saved-events strong{display:block}
+        @media(max-width:30rem){.saved-events .btn{width:100%}}
+      </style>
+      <p role="status"></p>
+      <details class="saved-events">
+        <summary aria-live="polite"></summary>
+        <p>북마크한 행사가 없습니다.</p>
+        <ul aria-label="북마크한 행사 목록"></ul>
+      </details>`;
+
+    const status = root.querySelector('[role="status"]');
+    const summary = root.querySelector('summary');
+    const empty = root.querySelector('details p');
+    const list = root.querySelector('ul');
+
+    function storage(fn) {
+      try {
+        const result = fn(window.localStorage);
+        status.textContent = '북마크는 이 브라우저에만 저장됩니다.';
+        return result;
+      } catch {
+        status.textContent = '이 브라우저에 저장할 수 없습니다. 변경 사항은 현재 페이지에서만 유지됩니다.';
+      }
+    }
+
+    let ids;
+    try {
+      ids = JSON.parse(storage(s => s.getItem(KEY)) || '[]');
+    } catch {
+      status.textContent = '이전 북마크를 읽을 수 없습니다.';
+    }
+    const saved = new Set(Array.isArray(ids) ? ids.filter(allowed) : []);
+
+    function sync(b) {
+      const r = data.get(b.dataset.savedToggle);
+      if (!r) return;
+      const on = saved.has(r.id);
+      const label = r.cancelled ? '취소된 행사' : on ? '북마크 해제' : '북마크 추가';
+      b.disabled = r.cancelled;
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', `${label}: ${r.title}`);
+      if (b.textContent !== label) b.textContent = label;
+    }
+
+    function control(r, detail = false) {
+      const b = el('button', r.title);
+      b.type = 'button';
+      b.className = 'btn';
+      if (detail) {
+        b.dataset.savedOpen = r.id;
+        b.setAttribute('aria-label', `${r.title} 상세 보기`);
+      } else {
+        b.dataset.savedToggle = r.id;
+        sync(b);
+      }
+      return b;
+    }
+
+    function render() {
+      const selected = Array.from(saved, id => data.get(id));
+      summary.textContent = `내 북마크 (${selected.length})`;
+      empty.hidden = selected.length > 0;
+      list.replaceChildren();
+
+      for (const r of selected) {
+        const li = el('li'), info = el('div');
+        info.append(control(r, true));
+        if (!r.timed) {
+          info.append(el('strong', '시간 확인 불가'));
+        } else {
+          info.append(el('small', `${r.start} ~ ${r.end}`));
+          if (selected.some(b => b !== r && b.timed &&
+              r.start < b.end && b.start < r.end)) {
+            info.append(el('strong', '시간 겹침'));
+          }
+        }
+        li.append(info, control(r));
+        list.append(li);
+      }
+      document.querySelectorAll(TOGGLE).forEach(sync);
+    }
+
+    function click(e) {
+      const b = e.target.closest?.(`${TOGGLE},button[data-saved-open]`);
+      if (!b || b.disabled) return;
+      const { savedOpen, savedToggle: id } = b.dataset;
+      if (savedOpen !== undefined) {
+        if (root.contains(b) && allowed(savedOpen)) open(savedOpen);
+        return;
+      }
+      if (!allowed(id)) return;
+      const removing = list.contains(b);
+      if (!saved.delete(id)) saved.add(id);
+      storage(s => s.setItem(KEY, JSON.stringify([...saved])));
+      render();
+      if (removing) (list.querySelector(TOGGLE) || summary).focus();
+    }
+
+    // 이전에 생성한 HTML을 뒤늦게 삽입해도 현재 상태로 맞춘다.
+    const observer = new MutationObserver(records => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          if (node.matches(TOGGLE)) sync(node);
+          node.querySelectorAll(TOGGLE).forEach(sync);
+        }
+      }
+    });
+
+    render();
+    document.addEventListener('click', click);
+    observer.observe(document, { childList: true, subtree: true });
+
+    function destroy() {
+      document.removeEventListener('click', click);
+      observer.disconnect();
+    }
+    mounted.set(root, destroy);
+    return {
+      button: id => data.has(id) ? control(data.get(id)).outerHTML : '',
+      destroy
+    };
+  };
+})();
+}
