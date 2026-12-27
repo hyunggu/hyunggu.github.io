@@ -1577,6 +1577,237 @@ function mountTerms(root, from, to, future, terms, dates, url) {
   return sync;
 }
 
+
+function setupJoin() {
+  const panel = document.getElementById('joinPanel');
+  if (!panel || panel.dataset.initialized) return;
+  panel.dataset.initialized = 'true';
+
+  const win = panel.ownerDocument.defaultView;
+  const $ = name => panel.querySelector('#join' + name);
+  const kind = $('Kind'), title = $('Title'), url = $('Url'), note = $('Note');
+  const status = $('Status'), manual = $('Manual');
+  let revision = 0;
+
+  function reset() {
+    revision++;
+    status.textContent = '';
+    status.classList.remove('error');
+    manual.hidden = true;
+    manual.value = '';
+    const invalid = panel.querySelector('[aria-invalid="true"]');
+    if (invalid) {
+      invalid.removeAttribute('aria-invalid');
+      invalid.removeAttribute('aria-describedby');
+    }
+  }
+
+  function fail(field, message) {
+    status.classList.add('error');
+    status.textContent = message;
+    if (field) {
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', status.id);
+      field.focus();
+    }
+    return null;
+  }
+
+  function publicUrl(value) {
+    try {
+      const u = new win.URL(value);
+      const keys = [...u.searchParams.keys(),
+        ...new win.URLSearchParams(u.hash.slice(1)).keys()];
+      return /^https:\/\/[^/?#\\]/i.test(value) && !/[\s\\]/.test(value)
+        && u.protocol === 'https:' && !u.username && !u.password
+        && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(u.hostname)
+        && !/\.(localhost|local|internal|lan)$/.test(u.hostname)
+        && !keys.some(k => /token|secret|password|api[-_]?key|signature|^auth$|^session(?:id)?$/i.test(k));
+    } catch {
+      return false;
+    }
+  }
+
+  function read() {
+    reset();
+    const data = {
+      version: 1,
+      kind: kind.value,
+      title: title.value.trim(),
+      url: url.value.trim(),
+      note: note.value.trim()
+    };
+    if (!data.kind) return fail(kind, '참여 유형을 선택해 주세요.');
+    if (!data.title || data.title.length > 100)
+      return fail(title, '제목을 1~100자로 입력해 주세요.');
+    if (!publicUrl(data.url))
+      return fail(url, '인증 정보가 없는 공개 HTTPS 도메인 주소를 입력해 주세요.');
+    if (!data.note || data.note.length > 300)
+      return fail(note, '설명을 1~300자로 입력해 주세요.');
+    return data;
+  }
+
+  panel.addEventListener('input', reset);
+
+  $('Download').addEventListener('click', () => {
+    const data = read();
+    if (!data) return;
+    const link = panel.ownerDocument.createElement('a');
+    let href;
+    try {
+      const blob = new win.Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      href = win.URL.createObjectURL(blob);
+      link.href = href;
+      link.download = 'seminar-report.json';
+      panel.append(link);
+      link.click();
+      status.textContent = 'JSON 다운로드를 시작했습니다. 저장한 파일을 직접 전달해 주세요.';
+    } catch {
+      fail(null, '파일을 저장할 수 없습니다. 내용 복사를 이용해 주세요.');
+    } finally {
+      link.remove();
+      if (href) win.setTimeout(() => win.URL.revokeObjectURL(href), 1000);
+    }
+  });
+
+  $('Copy').addEventListener('click', async () => {
+    const data = read();
+    if (!data) return;
+    const current = revision;
+    const text = `참여 유형: ${data.kind}\n제목: ${data.title}\n공식 URL: ${data.url}\n설명: ${data.note}`;
+    try {
+      await win.navigator.clipboard.writeText(text);
+      if (current === revision)
+        status.textContent = '내용을 복사했습니다. 복사한 내용을 직접 전달해 주세요.';
+    } catch {
+      if (current !== revision) return;
+      fail(null, '자동 복사를 사용할 수 없습니다. 아래 내용을 직접 복사해 전달해 주세요.');
+      manual.value = text;
+      manual.hidden = false;
+      manual.focus();
+      manual.select();
+    }
+  });
+}
+
+
+// end setupJoin
+function setupHub(rows, openEvent) {
+  const byId = id => document.getElementById(id);
+  const toggle = byId("hubToggle");
+  const links = byId("hubLinks");
+  const bar = document.querySelector(".bar");
+
+  function setMenu(open) {
+    toggle?.setAttribute("aria-expanded", `${open}`);
+    links?.classList.toggle("is-open", open);
+  }
+
+  setMenu(false);
+  toggle?.addEventListener("click", e => {
+    e.preventDefault();
+    setMenu(!links?.classList.contains("is-open"));
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && links?.classList.contains("is-open")) {
+      setMenu(false);
+      toggle?.focus({ preventScroll: true });
+    }
+  });
+
+  function scrollToTarget(el) {
+    const offset = el === bar || (bar && window.getComputedStyle(bar).position === "static") ? 0 :
+      (bar?.getBoundingClientRect().height || bar?.offsetHeight || 0);
+    const top = el ? window.scrollY + el.getBoundingClientRect().top - offset : 0;
+    window.scrollTo({ top: window.Math.max(0, top), behavior: "auto" });
+  }
+
+  function navigate(id) {
+    setMenu(false);
+    if (id === "home") return scrollToTarget(null);
+
+    const target = byId(id);
+    if (!target) return;
+
+    if (id.startsWith("tab-")) {
+      target.click();
+      target.focus({ preventScroll: true });
+      return scrollToTarget(bar || target);
+    }
+
+    const panel = target.closest("details") || target.querySelector("details");
+    for (let d = panel; d; d = d.parentElement?.closest("details")) {
+      d.open = true;
+    }
+
+    const focus = (id === "research" && byId("researchQ")) ||
+      panel?.querySelector("summary") || target;
+
+    if (focus.tabIndex < 0 && !focus.hasAttribute("tabindex")) {
+      focus.tabIndex = -1;
+    }
+    focus.focus({ preventScroll: true });
+    scrollToTarget(panel || target);
+  }
+
+  document.querySelectorAll(
+    "#hubNav button[data-go], #hubHero button[data-go], #hubUpcoming button[data-go]"
+  ).forEach(button => {
+    button.addEventListener("click", e => {
+      e.preventDefault();
+      navigate(button.dataset.go);
+    });
+  });
+
+  renderHubCards(rows, openEvent);
+}
+
+function renderHubCards(rows, openEvent) {
+  const byId = id => document.getElementById(id);
+  const events = rows.map(row => {
+    const raw = row.일시;
+    // Interpret timezone-free Korean seminar timestamps as Seoul time.
+    const value = typeof raw === "string"
+      ? raw.trim().replace(/^(\d{4}-\d\d-\d\d)[ T]([\d:.]+)$/, "$1T$2+09:00")
+      : raw;
+    return { row, date: new window.Date(value ?? "") };
+  }).filter(({ date }) => !window.isNaN(date.getTime()))
+    .sort((a, b) => a.date - b.date)
+    .slice(0, 3);
+
+  const upcoming = byId("hubUpcoming");
+  const cards = byId("hubCards");
+  if (upcoming) upcoming.hidden = events.length === 0;
+  cards?.replaceChildren();
+  if (!cards || !events.length) return;
+
+  const format = new window.Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    month: "long", day: "numeric",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  });
+
+  for (const { row, date } of events) {
+    const card = document.createElement("button");
+    const time = document.createElement("time");
+    const title = document.createElement("strong");
+    const meta = document.createElement("span");
+
+    card.type = "button";
+    card.className = "hubCard";
+    time.dateTime = date.toISOString();
+    time.textContent = format.format(date);
+    title.textContent = row["세미나 제목"] ?? "";
+    meta.textContent = [row._school, row.장소].filter(s => s).join(" / ");
+
+    card.append(time, title, meta);
+    card.addEventListener("click", () => openEvent(row));
+    cards.append(card);
+  }
+}
+
+// end setupHub
 function main(DATA) {
   for (const r of DATA) {
     for (const k of ['장소','이전 장소','건물','호실','캠퍼스']) {
@@ -2085,16 +2316,77 @@ function filtered(applyFuture = true, uncertain = false, skipGeo = false) {
   return DATA.filter(r => f.common(r) && f.mismatch(r) === -1 && f.finishState(r) === 1);
 }
 
+function rangeIssues(get) {
+  const fields = ['from', 'to', 'after', 'before', 'finish'].map(id => get(id));
+  const [from, to, after, before, finish] = fields;
+  const issues = [], bad = new Set();
+
+  for (const [a, b, message] of [
+    [from, to, '종료일을 시작일과 같은 날이나 그 이후로 선택해 주세요.'],
+    [after, before, '가장 늦은 시작 시간을 가장 이른 시작 시간과 같거나 그보다 늦게 설정해 주세요.'],
+    [after, finish, '종료 시간을 같은 날의 가장 이른 시작 시간보다 늦게 설정해 주세요.']
+  ]) {
+    if (a.value && b.value && (b === finish ? a.value >= b.value : a.value > b.value)) {
+      bad.add(a).add(b);
+      issues.push(message);
+    }
+  }
+
+  for (const field of fields) {
+    const refs = new Set((field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
+    if (bad.has(field)) {
+      field.setAttribute('aria-invalid', 'true');
+      refs.add('filter-note');
+    } else {
+      field.removeAttribute('aria-invalid');
+      refs.delete('filter-note');
+    }
+    if (refs.size) field.setAttribute('aria-describedby', [...refs].join(' '));
+    else field.removeAttribute('aria-describedby');
+  }
+  return issues;
+}
+
+function recoverList(get, issues) {
+  if (!issues.length && !get('q').value.trim()) return;
+  const out = get('out'), doc = out.ownerDocument;
+  const btn = doc.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn';
+
+  if (issues.length) {
+    const box = doc.createElement('div');
+    box.className = 'empty';
+    box.textContent = issues.join(' ') + ' ';
+    btn.textContent = '조건 수정하기';
+    btn.addEventListener('click', () => {
+      if (get('advanced').hidden) get('more-filters').click();
+      ['from', 'to', 'after', 'before', 'finish']
+        .map(id => get(id))
+        .find(field => field.getAttribute('aria-invalid') === 'true')?.focus();
+    });
+    box.append(btn);
+    out.replaceChildren(box);
+    get('count').textContent = '검색 조건 확인';
+  } else {
+    const q = get('q');
+    btn.textContent = '검색어만 지우기';
+    btn.addEventListener('click', () => {
+      q.value = '';
+      q.dispatchEvent(new q.ownerDocument.defaultView.Event('input', { bubbles: true }));
+      q.focus();
+    });
+    out.querySelector('.empty').append(btn);
+  }
+}
+
 function refreshFacets() {
   const f = seminarFilters();
   const { facets, from, to, after, before, finish } = f;
   const names = { language: "언어", format: "진행 방식", aud: "참석 대상", reg: "등록" };
+  const issues = rangeIssues($);
   const messages = [];
   let unknownFinish = 0;
-  if (from && to && from > to) messages.push("시작 날짜 하한이 상한보다 늦습니다.");
-  if (after && before && after > before) messages.push("시작 시각 하한이 상한보다 늦습니다.");
-  if (after && finish && after > finish) messages.push("시작 시각 하한이 종료 시각 상한보다 늦습니다.");
-
   for (const r of DATA) {
     if (!f.common(r)) continue;
     const miss = f.mismatch(r);
@@ -2135,9 +2427,10 @@ function refreshFacets() {
   const note = $("filter-note");
   if (note) {
     note.setAttribute("role", "status");
-    note.textContent = messages.join(" ");
-    note.hidden = messages.length === 0;
+    note.textContent = (issues.length ? issues : messages).join(" ");
+    note.hidden = !note.textContent;
   }
+  return issues;
 }
 
 function showPages(root, rows, append) {
@@ -2237,7 +2530,7 @@ function showPages(root, rows, append) {
   render(1);
 }
 
-function renderList() {
+function renderList(issues) {
   const rows = filtered(true);
   $("count").textContent = `${rows.length}건 / 날짜별 ${dated.length}건`;
   if (!rows.length) {
@@ -2256,6 +2549,7 @@ function renderList() {
       save();
       $("out").querySelector("summary")?.focus();
     };
+    recoverList($, issues);
     return;
   }
   $("out").replaceChildren();
@@ -2475,6 +2769,9 @@ function refreshVisible() {
 
   const now = Attendance.clock();
   const today = now.slice(0, 10);
+  if (dated.some(r => r["일시"] >= lastChecked && r["일시"] < now)) {
+    renderHubCards(upcomingRows(now), showEvent);
+  }
   const previousToday = TODAY;
   const dateChanged = today !== previousToday;
   const ended = $('future').checked && dated.some(r =>
@@ -2641,7 +2938,7 @@ function markFilters() {
   box.hidden = !on.length;
   box.innerHTML = on.length ? `<b>필터 적용 중</b>` + on.map(([k, v]) => `<button type="button" class="fchip" data-fk="${k}"${k==="tag"?` data-tag-name="${esc(v)}"`:""} aria-label="${FLABEL[k] || "선택"} 필터 해제: ${esc(v)}">${FLABEL[k] || "선택"}: ${esc(v)} <span aria-hidden="true">✕</span></button>`).join("") + `<button type="button" class="fclear" data-fall>모두 해제</button>` : "";
 }
-function render() { refreshFacets(); geo.show(filtered(true,false,true)); research.show(filtered()); syncFilters(); markFilters(); view === "list" ? renderList() : view === "calendar" ? renderCal() : renderTopics(); }
+function render() { const issues = refreshFacets(); geo.show(filtered(true,false,true)); research.show(filtered()); syncFilters(); markFilters(); view === "list" ? renderList(issues) : view === "calendar" ? renderCal() : renderTopics(); }
 function setView(v, push) {
   view = ["calendar", "topics"].includes(v) ? v : "list";
   const cal = view === "calendar", top = view === "topics";
@@ -2727,6 +3024,9 @@ window.addEventListener("university-select",({detail})=>{
 });
 $("reset").onclick=()=>{clearAll(true);cursor=TODAY>LAST?LAST:TODAY<FIRST?FIRST:TODAY;render();save()};
 let resizeT; window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (view === "calendar" && mode === "month") renderCal(); }, 150); });
+setupJoin();
+function upcomingRows(now) { return dated.filter(r=>r["일시"]>=now && r["행사 상태"]!=="공식 취소" && !["접속 실패","공지 삭제"].includes(r["확인 결과"])); }
+setupHub(upcomingRows(Attendance.clock()),showEvent);
 setView(location.hash ? location.hash.slice(1) : (initialSeminarView || "list"), false);
 initEventLinks();
 }
