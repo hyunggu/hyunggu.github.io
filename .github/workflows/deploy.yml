@@ -5,47 +5,100 @@ on:
     branches:
       - master
       - main
+    paths-ignore:
+      - 'seminars/**'
   pull_request:
     branches:
       - master
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  deploy:
+  verify:
     runs-on: ubuntu-latest
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v2
-    - name: Setup Ruby
-      uses: ruby/setup-ruby@v1
-      with:
-        ruby-version: '3.0.2'
-    - name: Enable bundler cache
-      uses: actions/cache@v2
-      with:
-        path: vendor/bundle
-        key: ${{ runner.os }}-gems-${{ hashFiles('**/Gemfile.lock') }}
-        restore-keys: |
-          ${{ runner.os }}-gems-
-    - name: Install deps
-      run: |
-        gem install bundler
-        bundle config path vendor/bundle
-        bundle install --jobs 4 --retry 3
-        npm install -g mermaid.cli
-    - name: Setup deploy options
-      id: setup
-      run: |
-        git config --global user.name "GitHub Action"
-        git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-        if [[ ${GITHUB_REF} = refs/pull/*/merge ]]; then # pull request
-          echo "::set-output name=SRC_BRANCH::${GITHUB_HEAD_REF}"
-          echo "::set-output name=NO_PUSH::--no-push"
-        elif [[ ${GITHUB_REF} = refs/heads/* ]]; then # branch, e.g. master, source etc
-          echo "::set-output name=SRC_BRANCH::${GITHUB_REF#refs/heads/}"
-        fi
-        echo "::set-output name=DEPLOY_BRANCH::gh-pages"
-    - name: Deploy website 
-      run:  yes | bin/deploy --verbose ${{ steps.setup.outputs.NO_PUSH }}
-                    --src ${{ steps.setup.outputs.SRC_BRANCH }} 
-                    --deploy ${{ steps.setup.outputs.DEPLOY_BRANCH }} 
+      - name: 저장소 체크아웃
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Ruby 및 의존성 설정
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+          bundler-cache: true
+
+      - name: Jekyll 빌드
+        run: bundle exec jekyll build
+
+      - name: 빌드 결과 및 seminars 전체 일치 여부 검증
+        run: |
+          test -f _site/index.html
+          diff -r --no-dereference -- seminars/ _site/seminars/
+
+      - name: 검증된 사이트 아티팩트 업로드
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: _site/
+          retention-days: 1
+          include-hidden-files: false
+          if-no-files-found: error
+
+  publish:
+    name: 사이트 배포
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: gh-pages 브랜치 체크아웃
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: live
+
+      - name: 검증된 사이트 아티팩트 다운로드
+        uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: compiled
+
+      - name: 배포 전 필수 파일 및 세미나 디렉터리 검증
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f compiled/index.html
+          test -s compiled/index.html
+          diff -r compiled/seminars live/seminars
+
+      - name: 보호 경로를 제외하고 사이트 파일 덮어쓰기
+        shell: bash
+        run: |
+          set -euo pipefail
+          rsync -r \
+            --exclude='.git' \
+            --exclude='CNAME' \
+            --exclude='seminars' \
+            --exclude='hello-dashboard' \
+            --exclude='.github' \
+            compiled/ live/
+
+      - name: 변경 사항 커밋 및 배포
+        working-directory: live
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "변경 사항이 없어 배포를 건너뜁니다."
+            exit 0
+          fi
+          git commit -m "사이트 배포: ${GITHUB_SHA}"
+          git push origin HEAD:gh-pages
