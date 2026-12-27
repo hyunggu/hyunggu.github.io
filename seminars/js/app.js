@@ -320,7 +320,7 @@ function universityTerms(r) {
 }
 function regionOf(r) {
   if(r._format==='온라인') return '온라인';
-  return ({관악:'서울',홍릉:'서울',연건:'서울',서울:'서울',대전:'대전',수원:'경기',광주:'광주',부산:'부산',양산:'경남',밀양:'경남'})[r.캠퍼스]||'미확인';
+  return ({관악:'서울',홍릉:'서울',연건:'서울',서울:'서울',대전:'대전',수원:'경기',광주:'광주',부산:'부산',양산:'경남',밀양:'경남',포항:'경북'})[r.캠퍼스]||'미확인';
 }
 function suggestTerms(q) {
   if (typeof q !== "string") return [];
@@ -352,7 +352,117 @@ function suggestTerms(q) {
   return [];
 }
 
-function setupResearch(render,openEvent){
+function researchStatus(out, total, visible, clear) {
+  const doc = out.ownerDocument;
+  let panel = out.querySelector(':scope > .research-status');
+
+  if (!panel) {
+    panel = doc.createElement('div');
+    panel.className = 'research-status';
+
+    const status = doc.createElement('p');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    status.setAttribute('aria-atomic', 'true');
+
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.textContent = '연구질문만 지우기';
+
+    panel.append(status, button);
+  }
+
+  if (out.firstChild !== panel) {
+    out.prepend(panel);
+  }
+
+  const [status, button] = panel.children;
+  const recommended = Math.min(5, visible);
+
+  let message =
+    '연구질문 전체 일치 ' + total + '건, ' +
+    '다른 필터 적용 후 ' + visible + '건, ' +
+    '상위 추천 ' + recommended + '건.';
+
+  if (total === 0) {
+    message += ' 일치하는 세미나가 없습니다. 연구질문을 바꾸거나 지워 보세요.';
+  } else if (visible === 0) {
+    message += ' 다른 필터로 모두 제외됐습니다. 필터 조건을 완화해 보세요.';
+  }
+
+  if (status.textContent !== message) {
+    status.textContent = message;
+  }
+
+  button.onclick = () => clear();
+}
+
+function buildingRoute(r, points, eligible) {
+  const text = v => typeof v === "string" ? v.trim().normalize("NFC") : "";
+  const missing = "건물 위치 미확인";
+  const place = text(r?.장소);
+
+  if (eligible !== true || !r ||
+      /온라인|비대면|on[- ]?line|zoom|webinar/i.test(`${text(r._format)} ${place}`) ||
+      /취소|cancel/i.test(text(r["행사 상태"]))) return "";
+
+  const campus = text(r._mapId);
+  const building = text(r.건물);
+  if (!campus || !building || !place || !Array.isArray(points)) return missing;
+
+  const matches = points.filter(p =>
+    text(p?.campus) === campus && text(p?.building) === building
+  );
+  if (matches.length !== 1) return missing;
+
+  const token = s => {
+    const literal = s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(
+      String.raw`(?:^|[^\p{L}\p{M}\p{N}_-])${literal}(?![\p{L}\p{M}\p{N}_-])`, "u"
+    );
+  };
+
+  // 대상 토큰을 하나 제거한 뒤 다른 건물 표기가 남으면 제외한다.
+  const rest = place.replace(token(building), " ");
+  if (rest === place ||
+      /\d+\s*동|[\p{L}\p{N}]+(?:동|관|빌딩|센터|타워)(?![\p{L}\p{N}])/u.test(rest) ||
+      points.some(p => {
+        const b = text(p?.building);
+        return b && token(b).test(rest);
+      })) return missing;
+
+  const { lat, lon, source, checked } = matches[0];
+  if (!Number.isFinite(lat) || Math.abs(lat) > 90 ||
+      !Number.isFinite(lon) || Math.abs(lon) > 180) return missing;
+
+  if (typeof checked !== "string" ||
+      !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(checked)) return missing;
+  const date = new Date(checked + "T00:00:00Z");
+  if (!(date <= Date.now()) || date.toISOString().slice(0, 10) !== checked)
+    return missing;
+
+  if (typeof source !== "string" || !/^https:\/\/[^/?#]/i.test(source) ||
+      /[\s\x00-\x1f\x7f<>"\\]/.test(source)) return missing;
+
+  let url;
+  try { url = new URL(source); } catch { return missing; }
+  if (url.protocol !== "https:" || !url.hostname || url.username || url.password)
+    return missing;
+
+  const escape = s => s.replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[c]);
+  const link = (href, label) =>
+    `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  const dest = encodeURIComponent(`${lat},${lon}`);
+  const route = `https://www.google.com/maps/dir/?api=1&destination=${dest}`;
+
+  return `${link(route, "건물 길찾기 (Google Maps)")} / ${link(url.href, "좌표 출처")}`;
+}
+
+const BUILDING_POINTS = [{"campus": "gwanak", "building": "27동", "lat": 37.458051, "lon": 126.950014, "source": "https://www.openstreetmap.org/way/161950628", "checked": "2026-12-27"}, {"campus": "gwanak", "building": "14동", "lat": 37.46089, "lon": 126.955064, "source": "https://www.openstreetmap.org/way/167609164", "checked": "2026-12-27"}, {"campus": "gwanak", "building": "103동", "lat": 37.462232, "lon": 126.95019, "source": "https://www.openstreetmap.org/way/238935852", "checked": "2026-12-27"}];
+
+function setupResearch(render,openEvent,allRows){
   const input=document.getElementById('researchQ');
   const out=document.getElementById('researchResults');
   const aliases=new Map(),index=new WeakMap();
@@ -429,9 +539,11 @@ function setupResearch(render,openEvent){
         chip.onclick=()=>{input.value=term;sync();render();input.focus();};
         hints.append(chip);
       }
-      if(empty) return;
+      const summary=document.getElementById('researchSummary');
+      if(empty){summary.replaceChildren();return;}
       const top=rows.filter(r=>r["행사 상태"]!=="공식 취소").map(match).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5);
-      if(!top.length){out.textContent='일치하는 세미나가 없습니다. 다른 핵심어를 입력해 보세요.';return;}
+      const total=allRows.filter(r=>r['행사 상태']!=='공식 취소'&&match(r).score>0).length;
+      researchStatus(summary,total,rows.length,()=>{input.value='';sync();render();input.focus();});
       top.forEach(({r,t,p},i)=>{
         const btn=document.createElement('button');
         btn.type='button';
@@ -444,81 +556,369 @@ function setupResearch(render,openEvent){
     reset(){input.value='';sync();}
   };
 }
-function setupGeo(render) {
-  const $ = id => document.getElementById(id);
-  const points = {
-    gwanak: [126.952, 37.460],
-    hongneung: [127.047, 37.594],
-    daejeon: [127.363, 36.369]
-  };
-  let selected = 'all';
+const CAMPUS_CATALOG = [{"id":"gwanak","school":"서울대학교","name":"관악","lat":37.46,"lon":126.952,"url":"https://student.snu.ac.kr/wp-content/uploads/sites/361/2026/01/campusmap.pdf#page=1","checked":"2026-12-27","buildings":["관악캠퍼스","관악학생생활관","인문대학 4동","인문대학 신양관","인문대 6동","인문대학 6동","인문대학 8동","인문대학 14동","사범대학 10-1동","법학전문대학원 17동","16동 사회과학대학","25-1동","15-1동","27동","28동","33동","38동","39동","43동","43-1동","49동","50동","56동","57동","59동","61동","63동","64동","74동","75동","82동","83동","84동","85동","101동","103동","129동","137-2동","140동","140-1동","140-2동","152동","152-1동","220동","221동","223동","301동","302동","313동","500동","900동","943동","관정관","우석경제관","상산수리과학관","IBK커뮤니케이션센터","호암교수회관","Bld. 33","Bld. 39","Bld. 43","Bld. 301"],"coordUrl":"https://github.com/hyunggu/hyunggu.github.io/blob/seminars-v2.12.0/seminars/js/app.js"},{"id":"yeongeon","school":"서울대학교","name":"연건","lat":37.57849,"lon":127.00395,"url":"https://medicine.snu.ac.kr/fnt/contactMap.do","checked":"2026-12-27","buildings":["연건캠퍼스","간호대학 제2연구동","간호대학 본관","의학도서관","의과대학 교육관","의과대학 학생관","의대(연건)"],"coordUrl":"https://mapcarta.com/ko/W135131193"},{"id":"daejeon","school":"KAIST","name":"대전","lat":36.369,"lon":127.363,"url":"https://www.kaist.ac.kr/site/map/index.html?locate=E16-1\u0026mng_no=68","checked":"2026-12-27","buildings":["양분순빌딩","E16-1","창의학습관","기계공학동","자연과학동","KI빌딩","KI Building"],"coordUrl":"https://github.com/hyunggu/hyunggu.github.io/blob/seminars-v2.12.0/seminars/js/app.js"},{"id":"hongneung","school":"KAIST","name":"홍릉","lat":37.594,"lon":127.047,"url":"https://www.business.kaist.ac.kr/html/executive/down/AeG.pdf#page=8","checked":"2026-12-27","buildings":["수펙스 경영관","수펙스경영관"],"coordUrl":"https://github.com/hyunggu/hyunggu.github.io/blob/seminars-v2.12.0/seminars/js/app.js"},{"id":"gist","school":"GIST","name":"광주","lat":35.22847,"lon":126.84262,"url":"https://mse1.gist.ac.kr/prog/bbsArticle/BBSMSTR_000000012431/view.do?nttId=B000000106493Up0dR1c","checked":"2026-12-27","buildings":["대학 A동"],"coordUrl":"https://mapcarta.com/W475431872"},{"id":"korea","school":"고려대학교","name":"서울","lat":37.58802,"lon":127.02998,"url":"https://finseclab.korea.ac.kr/contact","checked":"2026-12-27","buildings":["로봇융합관"],"coordUrl":"https://mapcarta.com/W26253960"},{"id":"hanyang","school":"한양대학교","name":"서울","lat":37.55695,"lon":127.04619,"url":"https://semicon.hanyang.ac.kr/news/notice.php?category=\u0026idx=154\u0026ptype=view","checked":"2026-12-27","buildings":["HIT 6층","한양종합기술연구원"],"coordUrl":"https://mapcarta.com/W187645257"},{"id":"skkuseoul","school":"성균관대학교","name":"서울","lat":37.58705,"lon":126.99315,"url":"https://ics.skku.edu/sscience/location.do","checked":"2026-12-27","buildings":["수선관","인문사회과학캠퍼스"],"coordUrl":"https://mapcarta.com/W75546222"},{"id":"skkusuwon","school":"성균관대학교","name":"수원","lat":37.29402,"lon":126.97467,"url":"https://iris.skku.edu/contact/","checked":"2026-12-27","buildings":["반도체관","자연과학캠퍼스"],"coordUrl":"https://mapcarta.com/W70081328"},{"id":"ewha","school":"이화여자대학교","name":"서울","lat":37.56121,"lon":126.94659,"url":"https://ewha.ac.kr/ewha/intro/campus-map.do?mapNo=002","checked":"2026-12-27","buildings":["약학관 A동","연구협력관","이화캠퍼스복합단지"],"coordUrl":"https://mapcarta.com/W349149573"},{"id":"postech","school":"POSTECH","name":"포항","lat":36.01277,"lon":129.32156,"url":"https://dpsrc.postech.ac.kr/contact/","checked":"2026-12-27","buildings":["제4공학관"],"coordUrl":"https://mapcarta.com/W136188643"}];
+function locateCampus(row, campuses) {
+  if (!row) return "unknown";
+  const norm = v => String(v ?? "").normalize("NFKC").trim();
+  const key = v => norm(v).replace(/\s+/g, "");
+  if (key(row["참여 방식"]) === "온라인") return "online";
 
-  function locate(r) {
-    if (String(r['참여 방식'] || '').trim() === '온라인') return 'online';
-    if (r._school === '서울대학교' && String(r['캠퍼스'] || '').includes('관악')) return 'gwanak';
-    if (r._school === 'KAIST') {
-      if (r['캠퍼스'] === '대전') return 'daejeon';
-      const b = String(r['건물'] || '').replace(/\s+/g, '');
-      if (/양분순빌딩|E16-1\b/i.test(b)) return 'daejeon';
-      if (b.includes('수펙스경영관')) return 'hongneung';
+  const school = key(row._school);
+  if (!school) return "unknown";
+
+  const name = key(row.캠퍼스);
+  const building = key(row.건물);
+  const place = norm(row.장소);
+  const compact = key(place);
+  const local = campuses.filter(c => key(c.school) === school);
+  const aliases = new Map();
+
+  for (const c of local) {
+    for (const raw of c.buildings || []) {
+      const a = key(raw);
+      if (!a) continue;
+      if (!aliases.has(a)) aliases.set(a, new Set());
+      aliases.get(a).add(c);
     }
-    return 'unknown';
   }
 
-  const items = ['all', ...Object.keys(points), 'online', 'unknown'].map(id => {
-    const btn = $('geo-' + id);
-    const pin = points[id] && $('pin-' + id);
-    const click = () => { select(id); render(); };
-    btn.addEventListener('click', click);
-    if (pin) {
-      const [lon, lat] = points[id];
-      pin.setAttribute('transform', `translate(${(lon - 124.5) * 50} ${(39 - lat) * 62})`);
-      pin.addEventListener('click', click);
-      pin.addEventListener('keydown', e => {
-        if (e.key === 'Enter' || e.key === ' ') {
+  let found = !!name;
+  let candidates = name ? local.filter(c => key(c.name) === name) : local;
+
+  for (const [a, owners] of aliases) {
+    if (building !== a) {
+      if (!compact.includes(a) || /^\d{1,3}$/.test(a)) continue;
+      const pattern = Array.from(a, ch =>
+        ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      ).join("\\s*");
+      const word = "\\p{L}\\p{M}\\p{N}_";
+      if (!new RegExp(`(?:^|[^${word}-])${pattern}(?![${word}])`, "u").test(place)) continue;
+    }
+    found = true;
+    candidates = candidates.filter(c => owners.has(c));
+    if (!candidates.length) return "unknown";
+  }
+
+  return found && candidates.length === 1 ? candidates[0].id : "unknown";
+}
+
+function setupGeo(render, campuses) {
+  const root = document.getElementById("geo");
+  const layout = root.querySelector(".geo-layout");
+  const svg = layout.querySelector("svg");
+  const buttons = layout.querySelector(".geo-buttons");
+  const W = 360, H = 460, MAX = 32;
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+  function html(parent, tag, text = "") {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    parent.append(el);
+    return el;
+  }
+
+  function button(parent, text, action) {
+    const b = html(parent, "button", text);
+    b.type = "button";
+    b.addEventListener("click", action);
+    return b;
+  }
+
+  function shape(parent, tag, attrs = {}) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    parent.append(el);
+    return el;
+  }
+
+  const points = campuses.map(c => ({
+    id: c.id,
+    label: `${c.school} ${c.name}`,
+    x: (c.lon - 124.5) * 50,
+    y: (39 - c.lat) * 62
+  }));
+  const all = { id: "all", label: "전체" };
+  const filters = [
+    all, ...points,
+    { id: "online", label: "온라인" },
+    { id: "unknown", label: "위치 미확인" }
+  ];
+  const byId = new Map(filters.map(f => [f.id, f]));
+  const extra = new Map();
+  const caption = f => `${f.label} ${f.n}건`;
+
+  let selected = "all", pins = [], expanded = null;
+  let zoom = 1, cx = W / 2, cy = H / 2, scale = 1;
+
+  function select(id) {
+    if (selected === id) return;
+    selected = id;
+    refresh();
+    render();
+  }
+
+  buttons.replaceChildren();
+  buttons.setAttribute("role", "group");
+  buttons.setAttribute("aria-label", "캠퍼스 필터");
+  for (const f of filters) {
+    f.n = 0;
+    f.btn = button(buttons, "", () => select(f.id));
+    f.btn.id = `geo-${f.id}`;
+  }
+
+  const controls = html(root, "div");
+  layout.before(controls);
+  controls.className = "geo-controls";
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", "지도 조작");
+
+  const plus = button(controls, "확대", () => view(zoom * 2));
+  const minus = button(controls, "축소", () => view(zoom / 2));
+  button(controls, "전체 보기", () => view(1, W / 2, H / 2));
+
+  const directions = {
+    ArrowLeft: ["왼쪽", -1, 0],
+    ArrowRight: ["오른쪽", 1, 0],
+    ArrowUp: ["위로", 0, -1],
+    ArrowDown: ["아래로", 0, 1]
+  };
+
+  function pan(dx, dy) {
+    view(zoom, cx + dx * W / (4 * zoom), cy + dy * H / (4 * zoom));
+  }
+
+  const moves = Object.values(directions).map(([label, dx, dy]) =>
+    button(controls, label, () => pan(dx, dy))
+  );
+
+  const panel = html(root, "div");
+  layout.after(panel);
+  panel.id = "geo-members";
+  panel.setAttribute("role", "group");
+  panel.setAttribute("aria-label", "겹친 캠퍼스 목록");
+
+  const sources = html(root, "details");
+  html(sources, "summary", "캠퍼스 위치 출처");
+  const sourceList = html(sources, "ul");
+
+  campuses.forEach((c, i) => {
+    const li = html(sourceList, "li");
+    let url;
+    try { url = new URL(c.url); } catch {}
+    if (url?.protocol === "https:") {
+      const a = html(li, "a", points[i].label);
+      a.href = url.href;
+      a.rel = "noopener noreferrer";
+      const point = html(li, "a", " 좌표 출처");
+      point.href = c.coordUrl;
+      point.rel = a.rel;
+    } else {
+      li.textContent = points[i].label;
+    }
+    li.append(` 확인일 ${c.checked || "미확인"}`);
+  });
+
+  svg.removeAttribute("aria-hidden");
+  svg.setAttribute("role", "group");
+  svg.setAttribute("tabindex", "0");
+  svg.setAttribute("aria-label", "대한민국 대학 행사 지도. 방향키로 이동, 더하기와 빼기로 확대 및 축소");
+  const layer = shape(svg, "g", { class: "geo-markers" });
+
+  function refresh() {
+    for (const f of filters) {
+      for (const b of [f.btn, extra.get(f)]) {
+        if (!b) continue;
+        b.textContent = caption(f);
+        b.setAttribute("aria-pressed", String(selected === f.id));
+      }
+    }
+
+    for (const { g, circle, text, title, group } of pins) {
+      const single = group.length === 1;
+      const active = group.some(p => p.id === selected);
+      const n = group.reduce((sum, p) => sum + p.n, 0);
+      const label = single
+        ? caption(group[0])
+        : `캠퍼스 ${group.length}곳 ${n}건, ${zoom < MAX ? "지역 확대" : "대학 목록 보기"}`;
+
+      g.setAttribute("aria-label", label);
+      title.textContent = label;
+      if (single) g.setAttribute("aria-pressed", String(active));
+      else if (zoom === MAX) g.setAttribute("aria-expanded", String(expanded === group));
+
+      const fill = active ? "#b43216" : single ? "#075985" : "#58358c";
+      circle.setAttribute("style",
+        `fill:${fill};stroke:#fff;stroke-width:${2 / scale}px;cursor:pointer`);
+      text.setAttribute("style",
+        `fill:#fff;font:bold ${Math.min(15, 58 / String(n).length) / scale}px sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none;user-select:none`);
+      text.textContent = String(n);
+    }
+  }
+
+  function members(group) {
+    expanded = group;
+    extra.clear();
+    panel.replaceChildren();
+    panel.hidden = !group;
+    if (!group) return;
+
+    html(panel, "strong", `겹친 캠퍼스 ${group.length}곳`);
+    const ul = html(panel, "ul");
+    for (const p of group) {
+      const b = button(html(ul, "li"), "", () => select(p.id));
+      extra.set(p, b);
+    }
+    refresh();
+    extra.get(group[0]).focus();
+  }
+
+  function screenScale() {
+    const r = svg.getBoundingClientRect();
+    const s = Math.min(
+      (r.width || svg.clientWidth) / W || Infinity,
+      (r.height || svg.clientHeight) / H || Infinity
+    );
+    return zoom * (Number.isFinite(s) ? s : 1);
+  }
+
+  function view(z = zoom, x = cx, y = cy) {
+    zoom = clamp(z, 1, MAX);
+    const w = W / zoom, h = H / zoom;
+    cx = clamp(x, w / 2, W - w / 2);
+    cy = clamp(y, h / 2, H - h / 2);
+    const left = cx - w / 2, top = cy - h / 2;
+
+    svg.setAttribute("viewBox", `${left} ${top} ${w} ${h}`);
+    svg.style.touchAction = zoom === 1 ? "auto" : "pinch-zoom";
+    plus.disabled = zoom === MAX;
+    minus.disabled = zoom === 1;
+    moves.forEach(b => { b.disabled = zoom === 1; });
+
+    scale = screenScale();
+    members(null);
+    layer.replaceChildren();
+    pins = [];
+
+    const pending = new Set(points.filter(p =>
+      p.x >= left && p.x <= left + w && p.y >= top && p.y <= top + h
+    ));
+
+    for (const p of pending) {
+      pending.delete(p);
+      const group = [p];
+
+      for (const a of group) {
+        for (const b of pending) {
+          if (Math.hypot(a.x - b.x, a.y - b.y) * scale < 44) {
+            pending.delete(b);
+            group.push(b);
+          }
+        }
+      }
+
+      const x = group.reduce((s, p) => s + p.x, 0) / group.length;
+      const y = group.reduce((s, p) => s + p.y, 0) / group.length;
+      const single = group.length === 1;
+      const g = shape(layer, "g", {
+        role: "button", tabindex: 0,
+        class: single ? "geo-pin" : "geo-cluster"
+      });
+
+      if (single) g.id = `pin-${p.id}`;
+      else if (zoom === MAX) g.setAttribute("aria-controls", panel.id);
+
+      const title = shape(g, "title");
+      const circle = shape(g, "circle", { cx: x, cy: y, r: 21 / scale });
+      const text = shape(g, "text", { x, y });
+      pins.push({ g, circle, text, title, group });
+
+      function activate() {
+        if (single) return select(p.id);
+        if (zoom === MAX) return members(group);
+        view(zoom * 2, x, y);
+        const next = pins.find(m => m.group.includes(p));
+        if (zoom === MAX && next?.group.length > 1) members(next.group);
+        else (next?.g || svg).focus?.();
+      }
+
+      g.addEventListener("click", activate);
+      g.addEventListener("keydown", e => {
+        if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          if (!e.repeat) click();
+          if (!e.repeat) activate();
         }
       });
     }
-    return { id, btn, pin, name: btn.textContent.trim() };
+    refresh();
+  }
+
+  svg.addEventListener("keydown", e => {
+    const d = directions[e.key];
+    if (d) pan(d[1], d[2]);
+    else if (e.key === "+" || e.key === "=") view(zoom * 2);
+    else if (e.key === "-") view(zoom / 2);
+    else if (e.key === "Home") view(1);
+    else return;
+    e.preventDefault();
   });
 
-  function select(id) {
-    selected = id;
-    for (const item of items) {
-      const pressed = String(item.id === id);
-      item.btn.setAttribute('aria-pressed', pressed);
-      item.pin?.setAttribute('aria-pressed', pressed);
-    }
+  svg.addEventListener("wheel", e => {
+    if (e.ctrlKey || !e.deltaY) return;
+    const z = clamp(zoom * (e.deltaY < 0 ? 2 : 0.5), 1, MAX);
+    if (z === zoom) return;
+    e.preventDefault();
+    const r = svg.getBoundingClientRect();
+    const k = (1 - zoom / z) / scale;
+    view(z, cx + (e.clientX - r.left - r.width / 2) * k,
+            cy + (e.clientY - r.top - r.height / 2) * k);
+  }, { passive: false });
+
+  let drag = null;
+  svg.addEventListener("pointerdown", e => {
+    if (zoom === 1 || e.button !== 0 || e.isPrimary === false ||
+        e.target.closest('[role="button"]')) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cx, cy };
+    svg.setPointerCapture?.(e.pointerId);
+  });
+
+  svg.addEventListener("pointermove", e => {
+    if (!drag || drag.id !== e.pointerId) return;
+    view(zoom, drag.cx - (e.clientX - drag.x) / scale,
+               drag.cy - (e.clientY - drag.y) / scale);
+  });
+
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    svg.addEventListener(type, e => {
+      if (drag?.id === e.pointerId) drag = null;
+    });
   }
 
-  function show(rows) {
-    const counts = Object.fromEntries(items.map(({ id }) => [id, 0]));
-    counts.all = rows.length;
-    for (const r of rows) counts[locate(r)]++;
-    for (const { id, btn, pin, name } of items) {
-      const label = `${name} ${counts[id]}건`;
-      btn.textContent = label;
-      if (pin) {
-        $('label-' + id).textContent = label;
-        pin.setAttribute('aria-label', label);
-      }
-    }
-  }
+  const resize = () => {
+    if (screenScale() !== scale) view();
+  };
+  if (typeof ResizeObserver === "function") new ResizeObserver(resize).observe(svg);
+  else window.addEventListener("resize", resize);
 
-  select('all');
-  show([]);
+  view();
+
   return {
-    accept: r => selected === 'all' || locate(r) === selected,
-    show,
-    reset: () => select('all')
+    accept(row) {
+      return selected === "all" || row._mapId === selected;
+    },
+    show(rows) {
+      for (const f of filters) f.n = 0;
+      for (const row of rows) {
+        all.n++;
+        const id = row._mapId;
+        (byId.get(id) || byId.get("unknown")).n++;
+      }
+      refresh();
+    },
+    reset() {
+      select("all");
+    }
   };
 }
-
-// 기존 페이지 연결: const geo = setupGeo(render);
-// render 내부: geo.show(rows); const filtered = rows.filter(geo.accept);
-// 전체 초기화 내부: geo.reset(); 이후 기존 render() 한 번 호출
 
 function mountTerms(root, from, to, future, terms, dates, url) {
   const el = (tag, text = '') => {
@@ -640,7 +1040,10 @@ fill($("department"), "주관 학과"); fill($("subject"), "주제");
 DATA.forEach(r => {
   Object.assign(r,Attendance.fields(r),classify(r));
   r._school=university(r);
-  r._region=regionOf(r);
+  r._mapId=locateCampus(r,CAMPUS_CATALOG);
+  const mapCampus=CAMPUS_CATALOG.find(c=>c.id===r._mapId);
+  if(mapCampus) r._campus=mapCampus.name;
+  r._region=regionOf(mapCampus ? {...r,캠퍼스:mapCampus.name} : r);
   const flags = SOURCE_FLAGS[r.id] || {};
   r._boards = flags.boards || [];
   r._uncertain = flags.date === r["일시"] && r["확인 결과"] !== "확인 성공" &&
@@ -1003,6 +1406,8 @@ function detailHTML(r) {
   const info = Attendance.guide(r);
   info.note = Attendance.inviteOnly(r) ? '초청받은 분만 참여할 수 있습니다.' : decisionNote(r,info);
   const sources = urls.map((u,i)=>sourceAnchor(u,sourceName(r,i)+(urls.length>1 ? " "+(i+1) : ""),SOURCE_ISSUES[u],esc)).join(" ");
+  const route = buildingRoute(r,BUILDING_POINTS,r["확인 결과"]==="확인 성공" && !r._uncertain &&
+    !Attendance.isPast(r, Attendance.clock()));
   const campusMap = r._school==="서울대학교" && r["캠퍼스"]==="관악" && r["건물"] && r["확인 결과"]==="확인 성공" &&
     r["행사 상태"]!=="공식 취소" && r._format!=="온라인" && !r._uncertain &&
     r._day>=todayKST() && !r["지도URL"] && (!Attendance.duration(r)||r["종료 일시"]>Attendance.clock()) ?
@@ -1019,6 +1424,7 @@ function detailHTML(r) {
       <section><h3>참가와 신청</h3><dl>${detailRows(info.apply)}</dl></section>
       <section><h3>장소와 진행</h3><dl>${detailRows(info.venue)}</dl></section>
     </div>
+    ${route ? '<div class="building-guide">'+route+'</div>' : ""}
     ${campusMap ? '<div class="map-guide">'+campusMap+'</div>' : ""}
     ${info.note ? '<p class="advice">'+esc(info.note)+'</p>' : ""}
     ${buttons ? '<div class="actions">'+buttons+'</div>' : ""}
@@ -1051,8 +1457,8 @@ const facetLabels = new WeakMap();
 const seminarAI = /(?:^|[^a-z])ai(?![a-z])|인공지능|(?:^|[^a-z])artificial\s+intelligence(?![a-z])/;
 const seminarUnknown = v => /^(?:미공지|명시\s*없음|미정|미확인|불명|정보\s*없음|[-–]|)$/i.test(String(v ?? "").trim());
 
-const research = setupResearch(render, showEvent);
-const geo = setupGeo(render);
+const research = setupResearch(render, showEvent, dated);
+const geo = setupGeo(render,CAMPUS_CATALOG);
 function seminarFilters(applyFuture = true, uncertain = false, skipGeo = false) {
   const val = id => $(id)?.value || "";
   const words = val("q").normalize("NFC").toLowerCase().trim().split(/\s+/).filter(Boolean);
