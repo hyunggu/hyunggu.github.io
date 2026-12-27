@@ -462,6 +462,576 @@ function buildingRoute(r, points, eligible) {
 
 const BUILDING_POINTS = [{"campus": "gwanak", "building": "27동", "lat": 37.458051, "lon": 126.950014, "source": "https://www.openstreetmap.org/way/161950628", "checked": "2026-12-27"}, {"campus": "gwanak", "building": "14동", "lat": 37.46089, "lon": 126.955064, "source": "https://www.openstreetmap.org/way/167609164", "checked": "2026-12-27"}, {"campus": "gwanak", "building": "103동", "lat": 37.462232, "lon": 126.95019, "source": "https://www.openstreetmap.org/way/238935852", "checked": "2026-12-27"}];
 
+function mountRecordings(root, events, approved, openEvent) {
+  const el = (tag, text) => {
+    const node = root.ownerDocument.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const nonempty = s => typeof s === "string" && s.trim() !== "";
+  const fold = s => s.normalize("NFC").toLowerCase();
+  const watch = /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/;
+
+  function unique(records) {
+    const map = new Map();
+    for (const record of Array.isArray(records) ? records : []) {
+      const id = record?.id;
+      if (!Number.isSafeInteger(id) && !(nonempty(id) && id === id.trim())) continue;
+      map.set(id, map.has(id) ? null : record);
+    }
+    return map;
+  }
+
+  function validSource(s) {
+    if (!nonempty(s) || !/^https:\/\/[^/?#@]+(?:[/?#]|$)/i.test(s) ||
+        /[\s\\\x00-\x1f\x7f]/.test(s)) return false;
+    try {
+      const url = new URL(s);
+      return url.protocol === "https:" && !!url.hostname &&
+        !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }
+
+  function validDate(s) {
+    if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s) ||
+        s.startsWith("0000")) return false;
+    const iso = s.replace(" ", "T") + ":00.000Z";
+    const date = new Date(iso);
+    return Number.isFinite(date.getTime()) && date.toISOString() === iso;
+  }
+
+  const byId = unique(events);
+  const rows = [];
+
+  for (const [id, a] of unique(approved)) {
+    const event = byId.get(id);
+    if (!event || !a || a.approved !== true || a.verified !== true) continue;
+
+    const title = event["세미나 제목"];
+    const when = event.일시;
+    const state = event["행사 상태"];
+    const { source, video, series } = a;
+
+    if (!nonempty(title) || !validDate(when) || !nonempty(series) ||
+        !nonempty(state) || /취소|cancel/i.test(state.normalize("NFKC").replace(/\s/g, "")) ||
+        event["상세URL"] !== source || !validSource(source) ||
+        typeof video !== "string" || !watch.test(video)) continue;
+
+    const item = el("li");
+    const info = el("div");
+    const time = el("time", when);
+    time.dateTime = when.replace(" ", "T");
+    info.append(el("h3", title.trim()), time, el("span", " / " + series.trim()));
+
+    const actions = el("div");
+    actions.className = "rec-actions";
+
+    const button = el("button", "행사 상세");
+    button.type = "button";
+    button.setAttribute("aria-label", "행사 상세: " + title.trim());
+    if (typeof openEvent === "function") {
+      button.addEventListener("click", () => openEvent(event));
+    } else {
+      button.disabled = true;
+    }
+
+    const link = el("a", "YouTube에서 보기 (새 창)");
+    link.href = video;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.referrerPolicy = "no-referrer";
+    link.setAttribute("aria-label", "YouTube에서 보기 (새 창): " + title.trim());
+
+    actions.append(button, link);
+    item.append(info, actions);
+    rows.push({ item, when, title: fold(title), series: series.trim() });
+  }
+
+  rows.sort((a, b) => b.when.localeCompare(a.when));
+
+  const details = el("details");
+  details.lang = "ko";
+  const filters = el("div");
+  filters.className = "rec-filters";
+  filters.hidden = !rows.length;
+
+  function field(label, tag, type) {
+    const wrapper = el("label", label);
+    const control = el(tag);
+    if (type) control.type = type;
+    wrapper.append(control);
+    filters.append(wrapper);
+    return control;
+  }
+
+  const search = field("제목 검색", "input", "search");
+  const date = field("행사 날짜", "input", "date");
+  const series = field("시리즈", "select");
+  const names = [...new Set(rows.map(r => r.series))].sort((a, b) => a.localeCompare(b, "ko"));
+
+  for (const name of ["", ...names]) {
+    const option = el("option", name || "전체 시리즈");
+    option.value = name;
+    series.append(option);
+  }
+
+  const count = el("p");
+  count.setAttribute("role", "status");
+  count.setAttribute("aria-live", "polite");
+  count.setAttribute("aria-atomic", "true");
+  const list = el("ul");
+
+  function render() {
+    const query = fold(search.value.trim());
+    const matches = rows.filter(r =>
+      r.title.includes(query) &&
+      (!date.value || r.when.slice(0, 10) === date.value) &&
+      (!series.value || r.series === series.value)
+    );
+    list.replaceChildren(...matches.map(r => r.item));
+    list.hidden = !matches.length;
+    count.textContent = `${matches.length}건 / 전체 ${rows.length}건` +
+      (!rows.length ? " / 공개된 녹화 자료가 없습니다." :
+       !matches.length ? " / 검색 결과가 없습니다." : "");
+  }
+
+  search.addEventListener("input", render);
+  date.addEventListener("input", render);
+  date.addEventListener("change", render);
+  series.addEventListener("change", render);
+
+  details.append(el("summary", "공개 녹화 자료실"), filters, count, list);
+  render();
+  root.replaceChildren(details);
+}
+
+// end mountRecordings
+// Input: lowercase, NFKC-normalized text.
+// Output: distinct canonical English keys in first-mention order.
+// Longer explicit phrases take precedence over their component phrases.
+// No stemming, semantic expansion, external dependencies, or network access.
+
+const academicLexicon = (() => {
+  // 111 concepts. First English alternative is the canonical key.
+  // Format: [English alternatives, Korean alternatives].
+  // Spaces allow flexible word separation; Korean compounds may omit spaces.
+  const rows = [
+    // Natural and fundamental sciences (20)
+    ["mathematics|math|maths", "수학"],
+    ["statistics", "통계학"],
+    ["physics", "물리학"],
+    ["quantum mechanics", "양자 역학"],
+    ["astronomy", "천문학"],
+    ["chemistry", "화학"],
+    ["biochemistry", "생화학"],
+    ["biology", "생물학"],
+    ["molecular biology", "분자 생물학"],
+    ["genetics", "유전학"],
+    ["genomics", "유전체학|게놈학"],
+    ["microbiology", "미생물학"],
+    ["ecology", "생태학"],
+    ["geology", "지질학"],
+    ["earth science|earth sciences", "지구 과학"],
+    ["materials science|materials sciences", "재료 과학|소재 과학"],
+    ["nanotechnology|nanotechnologies", "나노 기술|나노 테크놀로지"],
+    ["biotechnology|biotechnologies", "생명 공학|생물 공학|바이오 테크놀로지"],
+    ["neuroscience|neurosciences", "신경 과학|뇌 신경 과학"],
+    ["cognitive science|cognitive sciences", "인지 과학"],
+
+    // Engineering and computing (13)
+    ["mechanical engineering", "기계 공학"],
+    ["electrical engineering", "전기 공학"],
+    ["chemical engineering", "화학 공학"],
+    ["computer engineering", "컴퓨터 공학"],
+    ["computer science|computer sciences", "컴퓨터 과학|전산학"],
+    ["software engineering", "소프트웨어 공학"],
+    ["data science|data sciences", "데이터 과학|데이터 사이언스"],
+    ["big data", "빅 데이터"],
+    ["data mining", "데이터 마이닝|데이터 채굴"],
+    ["cybersecurity|cyber security", "사이버 보안"],
+    ["internet of things|iot", "사물 인터넷"],
+    ["quantum computing|quantum computation|quantum computations", "양자 컴퓨팅|양자 계산"],
+    ["robotics", "로봇 공학|로보틱스"],
+
+    // Artificial intelligence and human-computer interaction (18)
+    ["artificial intelligence|ai", "인공 지능"],
+    ["database|databases", "데이터베이스"],
+    ["machine learning", "기계 학습|머신 러닝"],
+    ["deep learning", "딥 러닝|심층 학습"],
+    ["reinforcement learning", "강화 학습"],
+    ["neural network|neural networks|artificial neural network|artificial neural networks", "신경망|인공 신경망"],
+    ["natural language processing|nlp", "자연어 처리"],
+    ["computer vision", "컴퓨터 비전"],
+    ["large language model|large language models|llm|llms", "대규모 언어 모델|거대 언어 모델|대형 언어 모델"],
+    ["generative ai|generative artificial intelligence|genai", "생성형 인공 지능|생성형 ai"],
+    ["explainable ai|explainable artificial intelligence|xai", "설명 가능한 인공 지능|설명 가능한 ai"],
+    ["human-computer interaction|human-computer interactions|hci", "인간 컴퓨터 상호 작용|인간과 컴퓨터의 상호 작용|휴먼 컴퓨터 인터랙션"],
+    ["user experience|user experiences|ux", "사용자 경험"],
+    ["user interface|user interfaces|ui", "사용자 인터페이스"],
+    ["interaction design", "상호 작용 디자인|인터랙션 디자인"],
+    ["usability", "사용성"],
+    ["web accessibility", "웹 접근성"],
+    ["virtual reality|vr", "가상 현실"],
+    ["augmented reality", "증강 현실"],
+
+    // Environment and energy (15)
+    ["environmental science|environmental sciences", "환경 과학"],
+    ["climate change", "기후 변화"],
+    ["global warming", "지구 온난화"],
+    ["renewable energy|renewable energies", "재생 에너지|재생 가능 에너지"],
+    ["new and renewable energy|new & renewable energy", "신 재생 에너지|신 및 재생 에너지"],
+    ["solar energy", "태양 에너지|태양광 에너지"],
+    ["solar power", "태양광 발전|태양광 전력"],
+    ["wind power|wind energy", "풍력 발전|풍력 에너지"],
+    ["nuclear energy|nuclear power", "원자력|원자력 에너지|원자력 발전"],
+    ["energy storage", "에너지 저장"],
+    ["energy efficiency", "에너지 효율|에너지 효율성"],
+    ["fuel cell|fuel cells", "연료 전지"],
+    ["lithium-ion battery|lithium-ion batteries", "리튬 이온 전지|리튬 이온 배터리"],
+    ["carbon neutrality", "탄소 중립"],
+    ["sustainability", "지속 가능성"],
+
+    // Society and economics (19)
+    ["sociology", "사회학"],
+    ["political science|political sciences", "정치학"],
+    ["international relations", "국제 관계|국제 관계학"],
+    ["anthropology", "인류학"],
+    ["psychology", "심리학"],
+    ["education", "교육|교육학"],
+    ["social welfare", "사회 복지|사회 복지학"],
+    ["public policy|public policies", "공공 정책|공공 정책학"],
+    ["gender studies", "젠더 연구|젠더학"],
+    ["social inequality|social inequalities", "사회 불평등|사회적 불평등"],
+    ["economics", "경제학"],
+    ["macroeconomics", "거시 경제학"],
+    ["microeconomics", "미시 경제학"],
+    ["econometrics", "계량 경제학"],
+    ["finance", "금융|금융학|재무|재무학"],
+    ["accounting", "회계|회계학"],
+    ["business administration", "경영학|기업 경영학"],
+    ["international trade", "국제 무역|국제 무역학"],
+    ["circular economy|circular economies", "순환 경제"],
+
+    // Medicine and health sciences (13)
+    ["medicine", "의학"],
+    ["public health", "공중 보건|공중 보건학"],
+    ["infectious disease|infectious diseases", "감염병|감염성 질환"],
+    ["immunology", "면역학"],
+    ["pharmacology", "약리학"],
+    ["nursing", "간호|간호학"],
+    ["oncology", "종양학|종양 의학"],
+    ["cardiology", "심장학|심장 내과학"],
+    ["psychiatry", "정신 의학|정신 건강 의학"],
+    ["mental health", "정신 건강"],
+    ["biomedical engineering", "의공학|의생명 공학|생체 의공학"],
+    ["precision medicine", "정밀 의료|정밀 의학"],
+    ["medical imaging", "의료 영상|의학 영상"],
+
+    // Humanities and arts (12)
+    ["philosophy", "철학"],
+    ["ethics", "윤리학|윤리"],
+    ["history", "역사|역사학"],
+    ["archaeology|archeology", "고고학"],
+    ["linguistics", "언어학"],
+    ["literature", "문학"],
+    ["comparative literature", "비교 문학"],
+    ["art history", "미술사|미술사학"],
+    ["religious studies", "종교학"],
+    ["cultural studies", "문화 연구|문화학"],
+    ["digital humanities", "디지털 인문학"],
+    ["musicology", "음악학"]
+  ];
+
+  // Deliberately omit ambiguous bare abbreviations such as ml, dl,
+  // ar, cv, ir, cs and it. In lowercase text these can denote units,
+  // ordinary words, or unrelated disciplines.
+  const english = [];
+  const korean = [];
+  const aliases = new Map();
+
+  const separators = /[\s·\u2010-\u2015-]+/gu;
+  const fold = value => value.replace(separators, "");
+
+  for (const [en, ko] of rows) {
+    const enForms = en.split("|");
+    const koForms = ko.split("|");
+    const canonical = enForms[0];
+
+    for (const phrase of enForms) {
+      english.push(phrase);
+      aliases.set(fold(phrase), canonical);
+    }
+
+    for (const phrase of koForms) {
+      korean.push(phrase);
+      aliases.set(fold(phrase), canonical);
+    }
+  }
+
+  // Compile literal aliases once, with longer phrases first.
+  const escapeRegex = value =>
+    value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  const alternatives = (phrases, gap) =>
+    phrases
+      .sort((a, b) => b.length - a.length)
+      .map(phrase =>
+        phrase.split(/[ -]+/).map(escapeRegex).join(gap)
+      )
+      .join("|");
+
+  const enPattern = alternatives(
+    english,
+    String.raw`[\s\u2010-\u2015-]+`
+  );
+
+  const koPattern = alternatives(
+    korean,
+    String.raw`[\s·\u2010-\u2015-]*`
+  );
+
+  // English uses ASCII word boundaries. This also permits AI를 and HCI는.
+  // Korean requires a genuine left boundary and a recognized nominal
+  // ending, rather than arbitrary Hangul substring matching.
+  const koBoundary = String.raw`[^\p{L}\p{M}\p{N}_]`;
+
+  const department = "(?:학과|학부|전공|과)?";
+
+  const particle =
+    "(?:으?로(?:부터|서|써)?|에서|에게서?|에|한테|께서|께|" +
+    "과|와|하고|이?랑|이?나|이?라도|이?든지|" +
+    "처럼|만큼|보다|마다|밖에|조차|마저)?";
+
+  const auxiliary = "(?:부터|까지|만)?";
+
+  const terminal =
+    "(?:은|는|이|가|을|를|의|도|" +
+    "인|이다|입니다|이며|이고|이란|이라는|이라고|이라|" +
+    "란|라는|라고|라서|이라서)?";
+
+  const koEnding = department + particle + auxiliary + terminal;
+
+  const pattern = new RegExp(
+    String.raw`\b(${enPattern})\b` +
+    "|" +
+    String.raw`(?:^|${koBoundary})(${koPattern})` +
+    String.raw`(?=${koEnding}(?:$|${koBoundary}))`,
+    "gu"
+  );
+
+  return {
+    pattern,
+    canonical: phrase => aliases.get(fold(phrase))
+  };
+})();
+
+function validSubjectEnding(phrase, rest) {
+  if (typeof phrase !== 'string' || typeof rest !== 'string' || !rest.startsWith('가')) return true;
+
+  const code = phrase.charCodeAt(phrase.length - 1);
+  return !(code >= 0xAC00 && code <= 0xD7A3 && (code - 0xAC00) % 28 !== 0);
+}
+
+function academicTerms(text) {
+  const found = new Set();
+
+  for (const match of text.matchAll(academicLexicon.pattern)) {
+    const phrase = match[1] || match[2];
+    if (validSubjectEnding(phrase, text.slice(match.index+match[0].length))) found.add(academicLexicon.canonical(phrase));
+  }
+
+  return [...found];
+}
+
+function mountRadius(root, campuses, render) {
+  const doc = root.ownerDocument, win = doc.defaultView;
+  const form = doc.createElement("form");
+  form.noValidate = true;
+  form.setAttribute("autocomplete", "off");
+  form.innerHTML = `
+    <fieldset>
+      <legend>캠퍼스 거리와 시간 필터</legend>
+      <p>캠퍼스 대표점까지의 직선거리 기준입니다. 실제 경로나 소요시간이 아닙니다.</p>
+      <label>기준점
+        <select name="source">
+          <option value="campus">캠퍼스 선택</option>
+          <option value="coords">위도와 경도 직접 입력</option>
+          <option value="geo">현재 위치 (동의 필요)</option>
+        </select>
+      </label>
+      <label>기준 캠퍼스 <select name="campus"></select></label>
+      <div hidden>
+        <label>위도 (-90~90) <input name="lat" type="number" min="-90" max="90" step="any" required></label>
+        <label>경도 (-180~180) <input name="lon" type="number" min="-180" max="180" step="any" required></label>
+      </div>
+      <button type="button" name="locate" hidden>현재 위치 1회 사용에 동의하고 요청</button>
+      <output name="note" aria-live="polite"></output>
+      <p>거리와 시간 중 하나 이상 입력하세요. 둘 다 입력하면 두 조건을 모두 적용합니다.</p>
+      <label>최대 직선거리 (km) <input name="km" type="number" min="0.01" max="20016" step="any"></label>
+      <label>최대 예상 시간 (분) <input name="minutes" type="number" min="0.1" max="1440" step="any"></label>
+      <label>이동 방식
+        <select name="mode">
+          <option value="walk">도보</option>
+          <option value="bike">자전거</option>
+        </select>
+      </label>
+      <label>가정 속도 (km/h) <input name="speed" type="number" min="0.1" max="60" step="any" value="4" required></label>
+      <p>이동 방식 변경 시 기본 속도로 돌아갑니다. 값을 변경한 후 적용하세요.</p>
+      <button type="submit" name="apply">적용</button>
+      <button type="button" name="clear">필터 해제</button>
+      <div role="alert"></div>
+      <output name="state" aria-live="polite"></output>
+      <ul aria-label="해당 캠퍼스별 직선거리와 예상 시간"></ul>
+    </fieldset>`;
+  root.replaceChildren(form);
+
+  const {source, campus, lat, lon, locate, note, km, minutes, mode,
+         speed, clear, state} = form.elements;
+  const error = form.querySelector('[role="alert"]');
+  const list = form.querySelector("ul");
+  const sites = new Map();
+  const key = id => String(id ?? "").trim();
+  const number = v => typeof v === "number" ||
+    (typeof v === "string" && v.trim()) ? Number(v) : NaN;
+
+  function point(label, a, b) {
+    a = number(a); b = number(b);
+    return Math.abs(a) <= 90 && Math.abs(b) <= 180
+      ? {label, lat: a, lon: b} : null;
+  }
+
+  const unavailable = /^(online|온라인|unknown|미상)$/i;
+  for (const c of campuses) {
+    const id = key(c.id);
+    const p = point([c.school, c.name].filter(Boolean).join(" ") || id, c.lat, c.lon);
+    if (id && p && !unavailable.test(id) && !unavailable.test(key(c.name)))
+      sites.set(id, p);
+  }
+  for (const [id, p] of sites) campus.add(new win.Option(p.label, id));
+
+  function distance(a, b) {
+    const r = Math.PI / 180;
+    const h = Math.sin((b.lat - a.lat) * r / 2) ** 2 +
+      Math.cos(a.lat * r) * Math.cos(b.lat * r) *
+      Math.sin((b.lon - a.lon) * r / 2) ** 2;
+    return 2 * 6371.0088 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  let active = null, fix = null, revision = 0;
+
+  function syncSource() {
+    revision++;
+    fix = null;
+    locate.disabled = false;
+    note.value = error.textContent = "";
+    campus.parentElement.hidden = source.value !== "campus";
+    lat.closest("div").hidden = source.value !== "coords";
+    locate.hidden = source.value !== "geo";
+  }
+
+  source.onchange = syncSource;
+  mode.onchange = () => { speed.value = mode.value === "bike" ? 15 : 4; };
+
+  locate.onclick = () => {
+    if (source.value !== "geo" || locate.disabled) return;
+    syncSource();
+    const ticket = revision;
+    locate.disabled = true;
+    note.value = "현재 위치를 확인하고 있습니다.";
+
+    function finish(pos, err) {
+      if (ticket !== revision || source.value !== "geo") return;
+      revision++;
+      locate.disabled = false;
+      const c = pos?.coords;
+      fix = point("현재 위치", c?.latitude, c?.longitude);
+      note.value = fix
+        ? "현재 위치를 확인했습니다. 적용을 눌러 주세요."
+        : (err?.code === 1 ? "위치 권한이 거부되었습니다." : "위치를 확인할 수 없습니다.") +
+          " 기준점에서 캠퍼스 선택 또는 위도와 경도 직접 입력을 이용하세요.";
+    }
+
+    try {
+      win.navigator.geolocation.getCurrentPosition(
+        p => finish(p), e => finish(null, e),
+        {timeout: 10000, maximumAge: 0, enableHighAccuracy: false}
+      );
+    } catch {
+      finish(null);
+    }
+  };
+
+  function fail(control, message) {
+    error.textContent = message;
+    control.focus();
+  }
+
+  form.onsubmit = e => {
+    e.preventDefault();
+    error.textContent = "";
+    const typed = source.value === "coords";
+    for (const x of [...(typed ? [lat, lon] : []), km, minutes, speed]) {
+      if (!x.validity.valid)
+        return fail(x, `${x.labels[0].textContent.trim()}: ${x.min}~${x.max} 범위의 숫자를 입력하세요.`);
+    }
+    if (!km.value && !minutes.value)
+      return fail(km, "최대 직선거리 또는 최대 예상 시간을 입력하세요.");
+
+    const origin = typed ? point("직접 입력 좌표", lat.value, lon.value)
+      : source.value === "geo" ? fix : sites.get(campus.value);
+    if (!origin)
+      return fail(source, "유효한 기준점이 필요합니다. 캠퍼스나 좌표를 직접 지정할 수 있습니다.");
+
+    const maxKm = km.value ? km.valueAsNumber : Infinity;
+    const maxMin = minutes.value ? minutes.valueAsNumber : Infinity;
+    const v = speed.valueAsNumber;
+    const hits = [];
+    for (const [id, p] of sites) {
+      const d = distance(origin, p), t = d * 60 / v;
+      if (d <= maxKm && t <= maxMin) hits.push({id, p, d, t});
+    }
+
+    active = new Set(hits.map(x => x.id));
+    const criteria = [
+      km.value && `직선거리 ${maxKm} km 이하`,
+      minutes.value && `예상 ${maxMin}분 이하`
+    ].filter(Boolean).join(" 및 ");
+    state.value = `적용 중: ${origin.label} 기준 / ${criteria} / ` +
+      `${mode.options[mode.selectedIndex].text} ${v} km/h 가정 / ${hits.length}곳`;
+
+    list.replaceChildren(...hits.sort((a, b) => a.d - b.d).map(({p, d, t}) => {
+      const li = doc.createElement("li");
+      li.textContent = `${p.label} / ${d.toFixed(2)} km / 약 ${t.toFixed(1)}분`;
+      return li;
+    }));
+    render();
+  };
+
+  function reset() {
+    active = null;
+    form.reset();
+    syncSource();
+    state.value = "거리와 시간 필터 해제됨";
+    list.replaceChildren();
+  }
+
+  clear.onclick = () => { reset(); render(); };
+  reset();
+
+  return {
+    accept(row) {
+      return active === null || (
+        row?.online !== true && row?.isOnline !== true &&
+        active.has(key(row?._mapId))
+      );
+    },
+    reset
+  };
+}
+
+// end mountRadius
 function setupResearch(render,openEvent,allRows){
   const input=document.getElementById('researchQ');
   const out=document.getElementById('researchResults');
@@ -484,7 +1054,7 @@ function setupResearch(render,openEvent,allRows){
     const a=group.split(' ');
     for(const w of a) aliases.set(w.toLowerCase(),a[0]);
   }
-  const stop=new Set('같은 다르게 어떤 어떻게 무엇 무엇인가 왜 얼마나 영향 효과 관계 연구 방법 대한 관한 위한 통해 미치는 미치는가 주는 주는가 하는 하는가 있는 있는가 할 수 있다 그리고 또는 및 the a an and or of in on to for with from how what why does do is are can impact effect effects study research'.split(' '));
+  const stop=new Set('세미나 세미나가 세미나를 강연 강연이 강연을 추천 추천해 주제 주제로 다루는 있나요 있을까요 어떤 있을까 talks talk seminars seminar recommend which could there any 같은 다르게 어떤 어떻게 무엇 무엇인가 왜 얼마나 영향 효과 관계 연구 방법 대한 관한 위한 통해 미치는 미치는가 주는 주는가 하는 하는가 있는 있는가 할 수 있다 그리고 또는 및 the a an and or of in on to for with from how what why does do is are can impact effect effects study research'.split(' '));
   function tokens(value){
     const text=String(value??'').normalize('NFKC').toLowerCase()
       .replace(/artificial[\s-]+intelligence|인공\s+지능/g,'ai')
@@ -492,7 +1062,7 @@ function setupResearch(render,openEvent,allRows){
       .replace(/machine[\s-]+learning|기계\s+학습/g,'머신러닝')
       .replace(/deep[\s-]+learning|딥\s+러닝/g,'딥러닝')
       .replace(/large[\s-]+language[\s-]+models?/g,'llm');
-    const set=new Set();
+    const set=new Set(academicTerms(String(value??"").normalize("NFKC").toLowerCase()).map(w=>aliases.get(w)||w));
     for(let w of text.match(/[a-z0-9가-힣]+/g)||[]){
       if(stop.has(w)) continue;
       if(/^기억(하|할)/.test(w)) w='기억';
@@ -1187,10 +1757,6 @@ const SOURCE_ISSUES = {
     "kind": "404",
     "day": "2026-12-27"
   },
-  "https://health.snu.ac.kr/%ec%84%b8%eb%af%b8%eb%82%98%ec%a0%95%eb%b3%b4/?mod=document&uid=5873": {
-    "kind": "TLS",
-    "day": "2026-12-27"
-  },
   "https://aerospace.snu.ac.kr/board/seminars?bm=v&bbsidx=31582&page=1": {
     "kind": "404",
     "day": "2026-12-27"
@@ -1457,6 +2023,8 @@ const facetLabels = new WeakMap();
 const seminarAI = /(?:^|[^a-z])ai(?![a-z])|인공지능|(?:^|[^a-z])artificial\s+intelligence(?![a-z])/;
 const seminarUnknown = v => /^(?:미공지|명시\s*없음|미정|미확인|불명|정보\s*없음|[-–]|)$/i.test(String(v ?? "").trim());
 
+mountRecordings($("recordings"), dated, [], showEvent);
+const radius=mountRadius($("radiusFilter"), CAMPUS_CATALOG, render);
 const research = setupResearch(render, showEvent, dated);
 const geo = setupGeo(render,CAMPUS_CATALOG);
 function seminarFilters(applyFuture = true, uncertain = false, skipGeo = false) {
@@ -1486,7 +2054,7 @@ function seminarFilters(applyFuture = true, uncertain = false, skipGeo = false) 
       if (after && r._time < after || before && r._time > before) return false;
       if (future && Attendance.isPast(r, now)) return false;
     }
-    return research.accept(r) && (skipGeo || geo.accept(r)) && matchesScope(r);
+    return radius.accept(r) && research.accept(r) && (skipGeo || geo.accept(r)) && matchesScope(r);
   }
 
   function finishState(r) {
@@ -2039,7 +2607,7 @@ let view = "list";
 const FLABEL = {professor:"담당교수",scope:"검색 범위",region:"지역",school:"대학",format:"참여 방식",campus:"캠퍼스",language:"진행 언어",organizer:"주관기관", q:"검색",college:"단과대학",department:"학과",subject:"대표 분야",tag:"관심 태그",kind:"행사 유형",reg:"사전등록",aud:"참석 대상",from:"시작일",to:"종료일",after:"시작 시각부터",before:"시작 시각까지",finish:"당일 종료 시각까지" };
 function clearAll(defaults) {
   tagPicker.reset();
-  research.reset(); geo.reset();
+  research.reset(); radius.reset(); geo.reset();
   for(const id of Object.keys(FLABEL)) $(id).value="";
   $("future").checked=defaults;
   selTopic=selWeek=null;

@@ -28,8 +28,9 @@
 
 <!--versions-->
 <details class="sub">
-<summary style="cursor: pointer">버전 v2.14.0 변경 이력</summary>
+<summary style="cursor: pointer">버전 v2.15.0 변경 이력</summary>
 <ol>
+<li data-version="2.15.0"><time datetime="2026-12-27">2026-12-27</time> 버전 v2.15.0 한영 연구질문 검색과 캠퍼스 거리 및 예상 시간 필터, 공개 녹화 자료실 추가와 종료 시각 보완</li>
 <li data-version="2.14.0"><time datetime="2026-12-27">2026-12-27</time> 버전 v2.14.0 연구질문 검색 건수와 필터 안내, 확인된 건물 길찾기 추가</li>
 <li data-version="2.13.0"><time datetime="2026-12-27">2026-12-27</time> 버전 v2.13.0 전국 캠퍼스 지도 확대와 장소 연결, 성균관대 특강 제목 정정</li>
 <li data-version="2.12.0"><time datetime="2026-12-27">2026-12-27</time> 버전 v2.12.0 기기 내 북마크와 시간 겹침 안내, 학기별 조회와 서울대학교 학사일정 표시, 원문 연결 상태 안내</li>
@@ -133,6 +134,7 @@
   <summary>캠퍼스 지도</summary>
   <p>캠퍼스 대표점을 선택해 행사를 찾으세요. 숫자는 검색 조건에 맞는 행사 수입니다. 정확한 건물과 호실은 공식 공지를 확인하세요. 위치가 모호한 행사는 위치 미확인에서 볼 수 있습니다.</p>
   <p>좌표 자료 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a> 및 <a href="https://mapcarta.com/" target="_blank" rel="noopener noreferrer">Mapcarta</a></p>
+  <details><summary>거리와 예상 시간으로 찾기</summary><div id="radiusFilter"></div></details>
   <div class="geo-layout">
     <svg viewBox="0 0 360 460" role="group" aria-label="캠퍼스별 일정 선택">
       <defs><rect id="geo-tag" x="-54" y="-28" width="108" height="56" rx="10"/></defs>
@@ -167,6 +169,7 @@
     <p class="calnote">주 보기에서 테두리만 있는 일정은 시작 시각만 확인됐습니다. 색을 채운 일정은 종료 시각이 있습니다. 자정을 넘기면 시작일에만 표시합니다. 정확한 시간은 일정을 눌러 확인하세요.</p>
   </div>
   <div class="wrap wide" id="topics" role="tabpanel" aria-labelledby="tab-topic" hidden></div>
+<section class="wrap" id="recordings"></section>
 </main>
 <div class="tip" id="tip" hidden></div>
 <div class="scrim" id="scrim" hidden><div class="panel" id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title" tabindex="-1"></div></div>

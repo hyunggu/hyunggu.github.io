@@ -597,3 +597,107 @@ body:has(#geo .geo-buttons button[aria-pressed="true"]:not(#geo-all)) .srq-item 
   outline: 3px solid #1e40af;
   outline-offset: 3px;
 }
+
+#recordings {
+  color: #172b43;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+#recordings, #recordings * { box-sizing: border-box; }
+#recordings [hidden] { display: none; }
+#recordings details {
+  padding: 0 1rem;
+  border: 1px solid #cbd5e1;
+  border-radius: .75rem;
+  background: #fff;
+}
+#recordings summary {
+  padding: 1rem 0;
+  color: #123e70;
+  font-size: 1.125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+#recordings :focus-visible {
+  outline: 3px solid #0969da;
+  outline-offset: 3px;
+}
+#recordings .rec-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  gap: .875rem;
+  padding: 1rem;
+  background: #f1f5f9;
+  border-radius: .5rem;
+}
+#recordings label {
+  display: grid;
+  gap: .375rem;
+  min-width: 0;
+  font-weight: 600;
+}
+#recordings :is(input, select, button, a) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: .625rem .75rem;
+  border: 1px solid #8798ac;
+  border-radius: .375rem;
+  background: #fff;
+  color: #172b43;
+  font: inherit;
+}
+#recordings :is(input, select) { width: 100%; font-weight: 400; }
+#recordings [role="status"] { margin: 1rem 0; color: #46586e; }
+#recordings ul { margin: 0; padding: 0; list-style: none; }
+#recordings li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.125rem 0;
+  border-top: 1px solid #dce3eb;
+}
+#recordings li > div { min-width: 0; }
+#recordings h3 { margin: 0 0 .375rem; font-size: 1rem; line-height: 1.55; }
+#recordings :is(time, span) { color: #46586e; font-size: .9375rem; }
+#recordings .rec-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+#recordings :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  text-align: center;
+}
+#recordings button { color: #123e70; border-color: #123e70; }
+#recordings button:hover:not(:disabled) { background: #eaf2fc; }
+#recordings button:disabled { opacity: .6; cursor: not-allowed; }
+#recordings a {
+  background: #123e70;
+  border-color: #123e70;
+  color: #fff;
+  text-decoration: none;
+}
+#recordings a:hover { background: #092d56; text-decoration: underline; }
+@media (max-width: 48rem) {
+  #recordings .rec-filters { grid-template-columns: 1fr; }
+  #recordings li { align-items: stretch; flex-direction: column; }
+  #recordings .rec-actions > * { flex: 1 1 auto; }
+}
+@media (max-width: 24rem) {
+  #recordings .rec-actions { flex-direction: column; }
+  #recordings details, #recordings .rec-filters { padding-inline: .75rem; }
+}
+
+#radiusFilter fieldset { min-width: 0; padding: 1rem; border: 1px solid #888; border-radius: .6rem; }
+#radiusFilter legend { font-weight: 700; }
+#radiusFilter label { display: inline-block; max-width: 100%; margin: .3rem .5rem .3rem 0; }
+#radiusFilter :is(input, select, button) { box-sizing: border-box; max-width: 100%; min-height: 2.75rem; padding: .4rem; font: inherit; }
+#radiusFilter input { width: 8rem; }
+#radiusFilter button { cursor: pointer; }
+#radiusFilter button:disabled { cursor: wait; }
+#radiusFilter :focus-visible { outline: 3px solid #2673ce; outline-offset: 3px; }
+#radiusFilter [hidden], #radiusFilter :is(ul, output):empty { display: none; }
+#radiusFilter output { display: block; margin-top: .6rem; overflow-wrap: anywhere; }
+#radiusFilter [role="alert"]:not(:empty) { margin-top: .6rem; font-weight: 700; }
+#radiusFilter li { margin-block: .35rem; overflow-wrap: anywhere; }
